@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://thu_tuc/san_dua_bay_nui.gd" id="1_main"]
+
+[node name="SanDuaBayNui" type="Node3D"]
+script = ExtResource("1_main")

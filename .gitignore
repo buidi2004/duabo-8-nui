@@ -1,0 +1,29 @@
+# Godot cache & build outputs
+game/.godot/
+build/
+*.apk
+*.aab
+*.pck
+*.idsig
+*.part
+
+# Signing secrets & local export credentials (never commit!)
+*.keystore
+*.jks
+game/export_presets.cfg
+
+# Local tools, reference checkouts & logs
+tools/downloads/
+tools/bin/
+tools/addons/
+tools/refs/
+tools/*.log
+**/__pycache__/
+*.pyc
+
+# Heavy raw art & binary asset packs (host binaries via GitHub Releases / asset scripts)
+art_source/
+game/assets/
+game/thu_tuc/gen/
+game/thu_tuc/pbr/
+game/addons/

@@ -1,0 +1,128 @@
+[gd_scene load_steps=19 format=3]
+
+[ext_resource type="Shader" path="res://shaders/bun_ruong.gdshader" id="1_bun"]
+[ext_resource type="Script" path="res://scripts/cau_hinh_do_hoa.gd" id="2_cfg"]
+[ext_resource type="Script" path="res://scripts/anh_sang.gd" id="3_as"]
+[ext_resource type="Script" path="res://scripts/ban_do/ban_do_bay_nui.gd" id="5_map"]
+[ext_resource type="Script" path="res://scripts/camera_bay.gd" id="6_cam"]
+[ext_resource type="Script" path="res://scripts/vet_lun_dong.gd" id="7_vet"]
+[ext_resource type="Script" path="res://scripts/san_dua.gd" id="8_san"]
+[ext_resource type="Texture2D" path="res://assets/map/dia_hinh/tex/0_bun_uot_albedo_height.png" id="9_uot_ah"]
+[ext_resource type="Texture2D" path="res://assets/map/dia_hinh/tex/0_bun_uot_normal_rough.png" id="10_uot_nr"]
+[ext_resource type="Texture2D" path="res://assets/map/dia_hinh/tex/6_bun_kho_albedo_height.png" id="11_kho_ah"]
+[ext_resource type="Texture2D" path="res://assets/map/dia_hinh/tex/6_bun_kho_normal_rough.png" id="12_kho_nr"]
+[ext_resource type="Terrain3DMaterial" path="res://assets/map/dia_hinh/terrain3d_material.tres" id="13_t3d_mat"]
+[ext_resource type="Terrain3DAssets" path="res://assets/map/dia_hinh/terrain3d_assets.tres" id="14_t3d_ast"]
+
+[sub_resource type="Environment" id="env"]
+background_mode = 2
+ambient_light_source = 3
+reflected_light_source = 2
+tonemap_mode = 4
+ssao_enabled = false
+ssao_radius = 1.4
+ssao_intensity = 1.5
+ssao_power = 1.3
+ssil_intensity = 0.65
+ssr_enabled = false
+ssr_max_steps = 24
+ssr_fade_in = 0.12
+ssr_fade_out = 1.5
+ssr_depth_tolerance = 0.35
+glow_enabled = true
+fog_enabled = true
+volumetric_fog_enabled = false
+volumetric_fog_density = 0.008
+
+[sub_resource type="FastNoiseLite" id="noise_bun"]
+frequency = 0.014
+fractal_octaves = 4
+
+[sub_resource type="NoiseTexture2D" id="tex_nhieu_bun"]
+width = 256
+height = 256
+seamless = true
+noise = SubResource("noise_bun")
+
+[sub_resource type="ShaderMaterial" id="mat_bun"]
+shader = ExtResource("1_bun")
+shader_parameter/tex_uot_ah = ExtResource("9_uot_ah")
+shader_parameter/tex_uot_nr = ExtResource("10_uot_nr")
+shader_parameter/tex_kho_ah = ExtResource("11_kho_ah")
+shader_parameter/tex_kho_nr = ExtResource("12_kho_nr")
+shader_parameter/nhieu = SubResource("tex_nhieu_bun")
+
+[sub_resource type="PlaneMesh" id="mesh_ruong"]
+material = SubResource("mat_bun")
+size = Vector2(154, 64)
+subdivide_width = 192
+subdivide_depth = 84
+
+[node name="DuongDuaThu" type="Node3D" node_paths=PackedStringArray("moi_truong", "anh_sang", "camera")]
+script = ExtResource("2_cfg")
+moi_truong = NodePath("WorldEnvironment")
+anh_sang = NodePath("AnhSang")
+camera = NodePath("Camera3D")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="MatTroi" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, 0, -0.5, -0.287, 0.819, -0.497, 0.41, 0.574, 0.71, 0, 20, 0)
+light_color = Color(1, 0.92, 0.8, 1)
+shadow_enabled = true
+shadow_bias = 0.03
+shadow_normal_bias = 1.4
+directional_shadow_mode = 1
+directional_shadow_split_1 = 0.18
+directional_shadow_blend_splits = true
+directional_shadow_max_distance = 155.0
+
+[node name="AnhSang" type="Node" parent="." node_paths=PackedStringArray("moi_truong", "mat_troi", "suong_dat")]
+script = ExtResource("3_as")
+moi_truong = NodePath("../WorldEnvironment")
+mat_troi = NodePath("../MatTroi")
+suong_dat = NodePath("../SuongDat")
+
+[node name="SuongDat" type="FogVolume" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8.5, -10)
+size = Vector3(460, 22, 360)
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.966, -0.259, 0, 0.259, 0.966, 24, 3, 28)
+fov = 56.0
+near = 0.15
+far = 25000.0
+script = ExtResource("6_cam")
+
+[node name="Terrain3D" type="Terrain3D" parent="." node_paths=PackedStringArray("light_target", "clipmap_target")]
+data_directory = "res://assets/map/dia_hinh/terrain3d_data"
+material = ExtResource("13_t3d_mat")
+assets = ExtResource("14_t3d_ast")
+light_target = NodePath("../MatTroi")
+clipmap_target = NodePath("../Camera3D")
+mesh_lods = 7
+mesh_size = 32
+collision_mode = 0
+cast_shadows = 0
+free_editor_textures = true
+top_level = true
+
+[node name="SanDua" type="Node3D" parent="." node_paths=PackedStringArray("vet_lun", "camera")]
+script = ExtResource("8_san")
+vet_lun = NodePath("VetLunDong")
+camera = NodePath("../Camera3D")
+
+[node name="Ruong" type="MeshInstance3D" parent="SanDua"]
+cast_shadow = 0
+mesh = SubResource("mesh_ruong")
+
+[node name="VetLunDong" type="Node" parent="SanDua" node_paths=PackedStringArray("ruong")]
+script = ExtResource("7_vet")
+ruong = NodePath("../Ruong")
+
+[node name="BanDoBayNui" type="Node3D" parent="." node_paths=PackedStringArray("san_dua", "camera", "terrain")]
+script = ExtResource("5_map")
+san_dua = NodePath("../SanDua")
+camera = NodePath("../Camera3D")
+terrain = NodePath("../Terrain3D")
