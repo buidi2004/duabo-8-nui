@@ -377,7 +377,7 @@ func _tao_bo_dat_trong() -> void:
 	st.index()
 	var mesh := st.commit()
 	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/bo_dat_trong.gdshader")
+	mat.shader = load("res://shaders/bo_dat_trong_mobile.gdshader" if _la_mobile else "res://shaders/bo_dat_trong.gdshader")
 	mat.set_shader_parameter("tex_bun_ah", load(DIR_DH + "tex/0_bun_uot_albedo_height.png"))
 	mat.set_shader_parameter("tex_bun_nr", load(DIR_DH + "tex/0_bun_uot_normal_rough.png"))
 	mat.set_shader_parameter("tex_dat_ah", load(DIR_DH + "tex/1_dat_bo_albedo_height.png"))
@@ -582,9 +582,9 @@ func _tao_nuoc_va_lua() -> void:
 			if _them_doan_bo_ruong(st_bo, e[0] as Vector2, e[1] as Vector2):
 				co_bo_ruong = true
 
-		# Cấy lúa dày phủ kín thảm liền mạch (bước 1.26 x 1.32 m + thẻ lúa rộng 2.58 m -> hết lộ khe đất chấm bi, 0 m lơ lửng!)
-		var buoc_u := 1.26
-		var buoc_v := 1.32
+		# Cấy lúa dày phủ kín thảm liền mạch (trên Mobile giãn bước + tăng bề ngang khóm 1.24x -> giữ nguyên mật độ thảm lúa, giảm 60% tam giác!)
+		var buoc_u := 1.84 if _la_mobile else 1.26
+		var buoc_v := 1.92 if _la_mobile else 1.32
 		var u := u0 + 1.05
 		while u < u1 - 0.95:
 			var v := v0 + 1.05
@@ -605,7 +605,7 @@ func _tao_nuoc_va_lua() -> void:
 							var edge_d := minf(minf(tu - u0, u1 - tu), minf(tv - v0, v1 - tv))
 							var edge_k := clampf(0.76 + 0.24 * clampf(edge_d / 2.2, 0.0, 1.0), 0.76, 1.0)
 							var sc_base := lerpf(0.92, 1.16, chin_o) * edge_k
-							var sc_xz := sc_base * _rng.randf_range(0.96, 1.22)
+							var sc_xz := sc_base * _rng.randf_range(0.96, 1.22) * (1.24 if _la_mobile else 1.0)
 							var sc_y := sc_base * _rng.randf_range(0.84, 1.12)
 							var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(sc_xz, sc_y, sc_xz))
 							lua_gan_tf.append(Transform3D(b, Vector3(wp.x, y_goc, wp.y)))
@@ -633,16 +633,19 @@ func _tao_nuoc_va_lua() -> void:
 		_them_quad_len(st, c - du - dv, c + du - dv, c + du + dv, c - du + dv)
 
 		var kc := Vector2(cx, cz).length()
-		if state <= 1 and kc < 375.0:
-			var la_gan := kc < 175.0
-			if (la_gan and lua_gan_tf.size() >= 12500) or ((not la_gan) and lua_xa_tf.size() >= 6800):
+		var max_lua_gan := 4200 if _la_mobile else 12500
+		var max_lua_xa := 1600 if _la_mobile else 6800
+		var kc_max_lua := 265.0 if _la_mobile else 375.0
+		if state <= 1 and kc < kc_max_lua:
+			var la_gan := kc < (140.0 if _la_mobile else 175.0)
+			if (la_gan and lua_gan_tf.size() >= max_lua_gan) or ((not la_gan) and lua_xa_tf.size() >= max_lua_xa):
 				continue
-			var buoc := 1.75 if la_gan else 3.10
+			var buoc := (2.55 if la_gan else 4.50) if _la_mobile else (1.75 if la_gan else 3.10)
 			var u := -hu + 0.9
 			while u < hu - 0.9:
 				var v := -hv + 0.9
 				while v < hv - 0.9:
-					if (la_gan and lua_gan_tf.size() >= 12500) or ((not la_gan) and lua_xa_tf.size() >= 6800):
+					if (la_gan and lua_gan_tf.size() >= max_lua_gan) or ((not la_gan) and lua_xa_tf.size() >= max_lua_xa):
 						break
 					var jx := _rng.randf_range(-0.55, 0.55)
 					var jz := _rng.randf_range(-0.55, 0.55)
@@ -726,10 +729,10 @@ func _tao_nuoc_va_lua() -> void:
 
 	var m_lua := _tao_mesh_the_lua()
 	if not lua_gan_tf.is_empty():
-		_tao_multimesh_4_goc(self, "Lua3D_Gan", m_lua, lua_gan_tf, false, lua_gan_cu, 1.0, 215.0, 25.0)
+		_tao_multimesh_4_goc(self, "Lua3D_Gan", m_lua, lua_gan_tf, false, lua_gan_cu, 1.0, 165.0 if _la_mobile else 215.0, 20.0 if _la_mobile else 25.0)
 	if not lua_xa_tf.is_empty():
 		var m_lua_xa := _tao_mesh_the_lua(true)
-		_tao_multimesh_4_goc(self, "Lua3D_Xa", m_lua_xa, lua_xa_tf, false, lua_xa_cu, 1.0, 385.0, 40.0)
+		_tao_multimesh_4_goc(self, "Lua3D_Xa", m_lua_xa, lua_xa_tf, false, lua_xa_cu, 1.0, 240.0 if _la_mobile else 385.0, 26.0 if _la_mobile else 40.0)
 
 	# 3) Cụm gốc rạ cắt thấp ven mép sân đua (ruộng gặt xong đổ nước cày bừa làm sân đua chuẩn Tri Tôn - An Giang!)
 	_tao_goc_ra_ven_san(m_lua)
@@ -1195,13 +1198,15 @@ func _tao_thot_not() -> void:
 		if not gan[i].is_empty():
 			var ds_g: Array[Transform3D] = []
 			ds_g.assign(gan[i])
-			_tao_multimesh_4_goc(self, "ThotNotGan_%d" % i, meshes[i], ds_g, true, [], 0.22 if _la_mobile else 0.36, 185.0 if _la_mobile else 225.0, 24.0)
+			# Trên Mobile: giữ đổ bóng cho biến thể chính (i==0) và cắt 2/3 tam giác alpha-cutout lá thốt nốt trong shadow pass!
+			var bong_tn := (i == 0) if _la_mobile else true
+			_tao_multimesh_4_goc(self, "ThotNotGan_%d" % i, meshes[i], ds_g, bong_tn, [], 0.14 if _la_mobile else 0.36, 152.0 if _la_mobile else 225.0, 22.0)
 		if not tf_pk[i].is_empty():
 			var ds_pk: Array[Transform3D] = []
 			ds_pk.assign(tf_pk[i])
 			var mmi_pk := _tao_multimesh("ThangVaTraiThotNot_%d" % i, meshes_pk[i], ds_pk, false)
-			mmi_pk.visibility_range_end = 155.0
-			mmi_pk.visibility_range_end_margin = 18.0
+			mmi_pk.visibility_range_end = 82.0 if _la_mobile else 155.0
+			mmi_pk.visibility_range_end_margin = 12.0 if _la_mobile else 18.0
 	if not xa.is_empty():
 		# Tách 4 góc phần tư giúp frustum-cull ~75% cây thốt nốt xa sau lưng camera -> tiết kiệm ~105k tri/frame!
 		_tao_multimesh_4_goc(self, "ThotNotXa", mesh_xa, xa, false, [], 0.80, 1280.0, 110.0)
@@ -1833,7 +1838,7 @@ func _tao_co_va_cay_gltf() -> void:
 			var b := _basis_bam_doc(_rng.randf() * TAU, nor, 0.65)
 			b = b.scaled(Vector3(sc, sc * _rng.randf_range(0.55, 0.92), sc))
 			tfs_da.append(Transform3D(b, Vector3(w.x, y - 0.11, w.y)))
-		_tao_multimesh_4_goc(self, "DaGraniteReu", m_da, tfs_da, false, [], 0.36, 145.0, 16.0)
+		_tao_multimesh_4_goc(self, "DaGraniteReu", m_da, tfs_da, false, [], 0.18 if _la_mobile else 0.36, 105.0 if _la_mobile else 145.0, 14.0 if _la_mobile else 16.0)
 
 	# 5b) Mô đất gồ ghề 3D (MoDatGoGhe ~96 tri) rải cắm nửa thân dọc vai đê, miệng mương, sườn gò nhà & lối vào cổng -> tránh xa hiên nhà (>8.2m)!
 	var m_mo := _tao_mesh_mo_dat()
@@ -2001,7 +2006,7 @@ func _tao_co_va_cay_gltf() -> void:
 		var y := cao_dat(w.x, w.y, 0.7)
 		var sc := _rng.randf_range(6.4, 8.2)
 		tf_ct.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(sc, sc * _rng.randf_range(0.95, 1.15), sc)), Vector3(w.x, y - 0.18, w.y)))
-	_tao_multimesh_4_goc(self, "CayCoThuChua", m_ct, tf_ct, true, [], 0.18 if _la_mobile else 0.30, 170.0 if _la_mobile else 210.0, 22.0)
+	_tao_multimesh_4_goc(self, "CayCoThuChua", m_ct, tf_ct, not _la_mobile, [], 0.14 if _la_mobile else 0.30, 145.0 if _la_mobile else 210.0, 20.0)
 
 
 ## Tiện ích dựng 1 đoạn thân/cành gỗ thuôn tròn có UV vỏ cây liên tục.
@@ -2548,8 +2553,10 @@ func _tao_mesh_luy_tre() -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 909
 	var canopy_c := Vector3(0.0, 5.4, 0.0)
-	for i in 12:
-		var ang := TAU * float(i) / 12.0 + rng.randf_range(-0.22, 0.22)
+	var n_culms := 8 if _la_mobile else 12
+	var n_sub_la := 3 if _la_mobile else 4
+	for i in n_culms:
+		var ang := TAU * float(i) / float(n_culms) + rng.randf_range(-0.22, 0.22)
 		var rad_goc := rng.randf_range(0.18, 0.95)
 		var cao := rng.randf_range(7.2, 10.6)
 		var d2 := Vector3(cos(ang), 0.0, sin(ang))
@@ -2559,10 +2566,10 @@ func _tao_mesh_luy_tre() -> ArrayMesh:
 		# Thân tre uốn cong vòng cung vươn lên mềm mại (không gãy ngang cứng như que ngang!)
 		var bend_v := d2 * rng.randf_range(1.45, 2.35) + Vector3(0.0, -0.25, 0.0)
 		var col_t := Color(0.54, 0.44, 0.24) if (la_gay or i % 3 == 0) else Color(0.46, 0.46, 0.27)
-		var pts := _ve_nhanh_u_cuc(st_th, p_start, dir0, cao * (0.45 if la_gay else 1.0), 0.068, 0.036 if la_gay else 0.016, 6, bend_v, 5, null, col_t, 0.0, 0.0)
+		var pts := _ve_nhanh_u_cuc(st_th, p_start, dir0, cao * (0.45 if la_gay else 1.0), 0.068, 0.036 if la_gay else 0.016, 5 if _la_mobile else 6, bend_v, 4 if _la_mobile else 5, null, col_t, 0.0, 0.0)
 		if la_gay:
 			continue
-		for sub in 4:
+		for sub in n_sub_la:
 			var idx_p := mini(2 + sub, pts.size() - 1)
 			var c: Vector3 = pts[idx_p] + d2 * 0.22 + Vector3(0.0, -0.22, 0.0)
 			var ksc := rng.randf_range(0.75, 1.08)
@@ -2684,7 +2691,7 @@ func _tao_cay_lang_va_hang_cay_xa() -> void:
 	var tfs_gan := [[], [], []]
 	var tfs_xa: Array[Transform3D] = []
 	var ds_cay: Array = _meta.cay
-	var buoc := maxi(1, ds_cay.size() / 1600)
+	var buoc := maxi(1, ds_cay.size() / (680 if _la_mobile else 1600))
 	for i in range(0, ds_cay.size(), buoc):
 		var c: Array = ds_cay[i]
 		var x := float(c[0])
@@ -2703,7 +2710,7 @@ func _tao_cay_lang_va_hang_cay_xa() -> void:
 			y = minf(yc, minf(cao_dat(x - 0.9, z, yc), cao_dat(x + 0.9, z, yc)))
 		var b := Basis(Vector3.UP, float(i) * 1.618).scaled(Vector3.ONE * (sc * 1.24))
 		var tf := Transform3D(b, Vector3(x, y - 0.18, z))
-		if kc < 220.0:
+		if kc < (95.0 if _la_mobile else 220.0):
 			tfs_gan[k].append(tf)
 		else:
 			tfs_xa.append(tf)
@@ -2731,7 +2738,7 @@ func _tao_cay_lang_va_hang_cay_xa() -> void:
 		if not tfs_gan[k].is_empty():
 			var arr: Array[Transform3D] = []
 			arr.assign(tfs_gan[k])
-			_tao_multimesh_4_goc(self, "CayLangGan_%d" % k, m_gan[k], arr, false, [], 0.72, 310.0, 28.0)
+			_tao_multimesh_4_goc(self, "CayLangGan_%d" % k, m_gan[k], arr, false, [], 0.36 if _la_mobile else 0.72, 195.0 if _la_mobile else 310.0, 24.0 if _la_mobile else 28.0)
 	if not tfs_xa.is_empty():
 		_tao_multimesh_4_goc(self, "CayLangXa", m_xa, tfs_xa, false, [], 1.0, 1150.0, 120.0)
 
@@ -2754,7 +2761,7 @@ func _tao_cay_lang_va_hang_cay_xa() -> void:
 		var y_min_t := minf(yc, minf(cao_dat(w.x - 0.8, w.y, yc), cao_dat(w.x + 0.8, w.y, yc)))
 		var sc := _rng.randf_range(0.95, 1.42)
 		tf_tre.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(w.x, y_min_t - 0.14, w.y)))
-	_tao_multimesh_4_goc(self, "LuyTreLang", m_tre, tf_tre, false, [], 1.0, 340.0, 30.0)
+	_tao_multimesh_4_goc(self, "LuyTreLang", m_tre, tf_tre, false, [], 0.50 if _la_mobile else 1.0, 215.0 if _la_mobile else 340.0, 24.0 if _la_mobile else 30.0)
 
 	# 26 bụi chuối Nam Bộ lá rách gió quanh hiên nhà 3 gian, sau chùa Khmer & ven mương vườn An Giang (~4.2k tri, 1 draw call!)
 	var m_chuoi := _tao_mesh_bui_chuoi()
@@ -2801,7 +2808,7 @@ func _tao_cay_lang_va_hang_cay_xa() -> void:
 	for vk in 2:
 		var arr_k: Array[Transform3D] = []
 		arr_k.assign(tf_kho[vk])
-		_tao_multimesh_4_goc(self, "CayKhoGia_%d" % vk, m_cay_kho[vk], arr_k, false, [], 1.0, 240.0, 26.0)
+		_tao_multimesh_4_goc(self, "CayKhoGia_%d" % vk, m_cay_kho[vk], arr_k, false, [], 0.55 if _la_mobile else 1.0, 175.0 if _la_mobile else 240.0, 20.0 if _la_mobile else 26.0)
 
 	# 24 khúc gỗ cổ thụ đổ mục rỗng ruột to kèm nấm gỗ mục nằm ven mương thoát nước, sườn đê, gò chùa & sân nhà cũ!
 	var m_log := _tao_mesh_khuc_go_muc()
@@ -3015,7 +3022,7 @@ func _tao_kien_truc_va_le_hoi() -> void:
 			var wr := san_sang_the_gioi(r_uv.x, r_uv.y)
 			var yr := cao_dat(wr.x, wr.y, 1.15)
 			tfs_r.append(Transform3D(Basis(Vector3.UP, float(rp[1]) + PI * 0.5), Vector3(r_uv.x, yr - 0.06, r_uv.y)))
-		_tao_multimesh_vao(le_hoi, "RapLe_%d" % g_idx, KT.rap(g_col), tfs_r, true)
+		_tao_multimesh_vao(le_hoi, "RapLe_%d" % g_idx, KT.rap(g_col), tfs_r, not _la_mobile)
 
 	var w_cg := san_sang_the_gioi(-78.6, 0.0)
 	var y_cg := cao_dat(w_cg.x, w_cg.y, 1.15)
@@ -3748,9 +3755,9 @@ func _tao_khan_gia() -> void:
 	var tong := bong_tf_nam.size() + bong_tf_nu.size()
 	# Chia 4 góc phần tư cho CẢ khán giả hàng đầu -> frustum-cull 50-70% người sau lưng camera & chọn đúng LOD theo khoảng cách (0% giảm chất lượng trước mặt!)
 	if not bong_tf_nam.is_empty():
-		_tao_multimesh_4_goc(nhom, "KhanGiaHangDauNam", m_nam, bong_tf_nam, false, bong_cu_nam, 0.55, 165.0, 18.0)
+		_tao_multimesh_4_goc(nhom, "KhanGiaHangDauNam", m_nam, bong_tf_nam, false, bong_cu_nam, 0.26 if _la_mobile else 0.55, 112.0 if _la_mobile else 165.0, 14.0 if _la_mobile else 18.0)
 	if not bong_tf_nu.is_empty():
-		_tao_multimesh_4_goc(nhom, "KhanGiaHangDauNu", m_nu, bong_tf_nu, false, bong_cu_nu, 0.55, 165.0, 18.0)
+		_tao_multimesh_4_goc(nhom, "KhanGiaHangDauNu", m_nu, bong_tf_nu, false, bong_cu_nu, 0.26 if _la_mobile else 0.55, 112.0 if _la_mobile else 165.0, 14.0 if _la_mobile else 18.0)
 	for q in 4:
 		var t_nam: Array[Transform3D] = []
 		var c_nam: Array[Color] = []
@@ -3760,14 +3767,14 @@ func _tao_khan_gia() -> void:
 		t_nu.assign(nhom_tf_nu[q]); c_nu.assign(nhom_cu_nu[q])
 		if not t_nam.is_empty():
 			var m1 := _tao_multimesh_vao(nhom, "KhanGiaNam_%d" % q, m_nam, t_nam, false, c_nam)
-			m1.lod_bias = 0.12 if _la_mobile else 0.20
-			m1.visibility_range_end = 96.0 if _la_mobile else 135.0
-			m1.visibility_range_end_margin = 14.0 if _la_mobile else 16.0
+			m1.lod_bias = 0.08 if _la_mobile else 0.20
+			m1.visibility_range_end = 82.0 if _la_mobile else 135.0
+			m1.visibility_range_end_margin = 12.0 if _la_mobile else 16.0
 		if not t_nu.is_empty():
 			var m2 := _tao_multimesh_vao(nhom, "KhanGiaNu_%d" % q, m_nu, t_nu, false, c_nu)
-			m2.lod_bias = 0.12 if _la_mobile else 0.20
-			m2.visibility_range_end = 96.0 if _la_mobile else 135.0
-			m2.visibility_range_end_margin = 14.0 if _la_mobile else 16.0
+			m2.lod_bias = 0.08 if _la_mobile else 0.20
+			m2.visibility_range_end = 82.0 if _la_mobile else 135.0
+			m2.visibility_range_end_margin = 12.0 if _la_mobile else 16.0
 		tong += t_nam.size() + t_nu.size()
 	print("[BanDoBayNui] Khán giả: %d người (tối ưu LOD + cull 135-155m, 0 shadow overhead)" % tong)
 
@@ -3814,8 +3821,8 @@ func _tao_multimesh_vao(cha: Node3D, ten: String, mesh: Mesh, ds: Array[Transfor
 func _tao_multimesh_4_goc(cha: Node3D, ten: String, mesh: Mesh, ds: Array[Transform3D], bong: bool, cu: Array[Color] = [], lod_b := 1.0, vis_end := 0.0, vis_margin := 14.0) -> void:
 	if _la_mobile:
 		lod_b *= 0.76
-		if vis_end > 0.0 and vis_end < 280.0:
-			vis_end *= 0.68
+		if vis_end > 0.0 and vis_end < 450.0:
+			vis_end *= (0.68 if vis_end < 280.0 else 0.66)
 			vis_margin = minf(vis_margin, vis_end * 0.18)
 	# Tách 4 góc phần tư cho nhóm nhiều cá thể HOẶC mesh nặng (>=600 đỉnh/cá thể như RoMayTre 22k, GheDau 11k, CayCoThu 20k, BuiLaRay 7.6k) -> frustum-cull sau lưng camera + kích hoạt đúng LOD cự ly!
 	var la_mesh_nang := (mesh is ArrayMesh) and (mesh as ArrayMesh).get_surface_count() > 0 and (mesh as ArrayMesh).surface_get_array_len(0) >= 600

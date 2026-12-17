@@ -75,6 +75,7 @@ var idle_action := 0          ## 0=NHAI_NGHI, 1=CUI_NGUI_BUN, 2=QUAY_NHIN_TO_MO,
 
 static var _mesh: ArrayMesh
 static var _mesh_bong: ArrayMesh
+static var _mat_bo_xa_mobile: ShaderMaterial
 static var _bones: Array
 static var _rein_anchor_local := Vector3(0.0, -0.268, -0.230)
 static var _yoke_anchor_local := Vector3(0.0, 0.240, 0.020)
@@ -89,6 +90,7 @@ static var _hoof_bone_h := 0.052
 
 var skel: Skeleton3D
 var mi: MeshInstance3D
+var _dang_dung_mat_xa_mob := false
 var _att_head: BoneAttachment3D
 var _att_neck: BoneAttachment3D
 var _ik_legs: TwoBoneIK3D
@@ -301,7 +303,34 @@ static func _spring_imp(x: float, vel: float, tgt: float, k: float, c: float, dt
 	return Vector2(tgt + e2 * (x0 + a * sdt), e2 * (vel - omega * a * sdt))
 
 
+static func _la_mobile_bo() -> bool:
+	var rm := str(RenderingServer.get_current_rendering_method())
+	return OS.has_feature("mobile") or OS.get_name() == "Android" or rm == "mobile" or rm == "gl_compatibility"
+
+
+static func lay_mat_bo_xa_mobile() -> ShaderMaterial:
+	if _mat_bo_xa_mobile == null:
+		_mat_bo_xa_mobile = NapMesh.shader_mat("res://thu_tuc/shaders/nhan_vat_bo_long_xa_mobile.gdshader", {
+			"bun_cao": 0.50,
+			"tex_detail": load("res://assets/bo/tex/bo_long_detail.png"),
+		})
+	return _mat_bo_xa_mobile
+
+
+func dat_vat_lieu_xa_mobile(xa: bool) -> void:
+	if not _la_mobile_bo() or not is_instance_valid(mi):
+		return
+	if _dang_dung_mat_xa_mob == xa:
+		return
+	_dang_dung_mat_xa_mob = xa
+	mi.set_surface_override_material(0, lay_mat_bo_xa_mobile() if xa else null)
+
+
 static func _tao_vat_lieu_bo() -> Array:
+	var mob := _la_mobile_bo()
+	var sh_long := "res://thu_tuc/shaders/nhan_vat_bo_long_mobile.gdshader" if mob else "res://thu_tuc/shaders/nhan_vat_bo_long.gdshader"
+	var sh_opaq := "res://thu_tuc/shaders/nhan_vat_opaque_mobile.gdshader" if mob else "res://thu_tuc/shaders/nhan_vat_opaque.gdshader"
+	var sh_cut := "res://thu_tuc/shaders/nhan_vat_cutout_mobile.gdshader" if mob else "res://thu_tuc/shaders/nhan_vat_cutout.gdshader"
 	var bun_alb: Texture2D = load("res://assets/map/dia_hinh/tex/0_bun_uot_albedo_height.png")
 	var bun_nr: Texture2D = load("res://assets/map/dia_hinh/tex/0_bun_uot_normal_rough.png")
 	var base := {
@@ -309,33 +338,33 @@ static func _tao_vat_lieu_bo() -> Array:
 		"tex_bun_alb": bun_alb,
 		"tex_bun_nr": bun_nr,
 	}
-	var m0 := NapMesh.shader_mat("res://thu_tuc/shaders/nhan_vat_bo_long.gdshader", base.merged({
+	var m0 := NapMesh.shader_mat(sh_long, base.merged({
 		"tex_nor": load("res://assets/bo/tex/bo_long_nor.png"),
 		"tex_detail": load("res://assets/bo/tex/bo_long_detail.png"),
 	}))
-	var m1 := NapMesh.shader_mat("res://thu_tuc/shaders/nhan_vat_opaque.gdshader", base.merged({
+	var m1 := NapMesh.shader_mat(sh_opaq, base.merged({
 		"loai": 1,
 		"tex_alb": load("res://assets/bo/tex/bo_sung_alb.png"),
 		"tex_nor": load("res://assets/bo/tex/bo_sung_nor.png"),
 		"tex_detail": load("res://assets/bo/tex/bo_mong_nor.png"),
 	}))
-	var m2 := NapMesh.shader_mat("res://thu_tuc/shaders/nhan_vat_opaque.gdshader", base.merged({
+	var m2 := NapMesh.shader_mat(sh_opaq, base.merged({
 		"loai": 2,
 		"bun_cao": 0.0,
 	}))
-	var m3 := NapMesh.shader_mat("res://thu_tuc/shaders/nhan_vat_cutout.gdshader", base.merged({
+	var m3 := NapMesh.shader_mat(sh_cut, base.merged({
 		"loai": 3,
 		"tex_nor": load("res://assets/bo/tex/bo_mom_nor.png"),
 	}))
-	var m4 := NapMesh.shader_mat("res://thu_tuc/shaders/nhan_vat_cutout.gdshader", base.merged({
+	var m4 := NapMesh.shader_mat(sh_cut, base.merged({
 		"loai": 4,
 	}))
-	var m5 := NapMesh.shader_mat("res://thu_tuc/shaders/nhan_vat_opaque.gdshader", base.merged({
+	var m5 := NapMesh.shader_mat(sh_opaq, base.merged({
 		"loai": 5,
 		"tex_alb": load("res://assets/bo/tex/bo_le_hoi_alb.png"),
 		"tex_nor": load("res://assets/bo/tex/bo_le_hoi_nor.png"),
 	}))
-	var m6 := NapMesh.shader_mat("res://thu_tuc/shaders/nhan_vat_opaque.gdshader", base.merged({
+	var m6 := NapMesh.shader_mat(sh_opaq, base.merged({
 		"loai": 6,
 		"tex_alb": load("res://assets/bo/tex/bo_day_alb.png"),
 		"tex_nor": load("res://assets/bo/tex/bo_day_nor.png"),
@@ -364,7 +393,7 @@ func _ready() -> void:
 		if meta.has("hoof_bone_height"):
 			_hoof_bone_h = float(meta.hoof_bone_height)
 		_mesh = NapMesh.tao("bo", _tao_vat_lieu_bo(), true)
-		_mesh_bong = NapMesh.tao_bong("bo", _mesh, [0, 1], {0: 3750, 1: 490})
+		_mesh_bong = NapMesh.tao_bong("bo", _mesh, [0, 1], {0: 1450, 1: 220} if _la_mobile_bo() else {0: 3750, 1: 490})
 
 	skel = Skeleton3D.new()
 	skel.name = "BoSkel"
@@ -416,12 +445,12 @@ func _ready() -> void:
 	skel.add_child(mi)
 	mi.skeleton = NodePath("..")
 	mi.extra_cull_margin = 1.6
-	var mob_bo := OS.has_feature("mobile") or OS.get_name() == "Android" or str(RenderingServer.get_current_rendering_method()) in ["mobile", "gl_compatibility"]
-	# Giữ lưới khớp chân/cổ/sừng/móng/bắp cơ mịn nét ở cận cảnh PC (chế độ xa tự hạ xuống 0.20!)
-	mi.lod_bias = 0.62 if mob_bo else 0.90
+	var mob_bo := _la_mobile_bo()
+	# Giữ lưới khớp chân/cổ/sừng/móng/bắp cơ mịn nét ở cận cảnh PC; trên Mobile tối ưu tam giác theo màn 6.9 inch!
+	mi.lod_bias = 0.50 if mob_bo else 0.90
 	if mob_bo:
-		mi.visibility_range_end = 135.0
-		mi.visibility_range_end_margin = 14.0
+		mi.visibility_range_end = 128.0
+		mi.visibility_range_end_margin = 12.0
 	if _mesh_bong != null and _mesh_bong.get_surface_count() > 0:
 		var mi_b := MeshInstance3D.new()
 		mi_b.name = "BoShadowProxy"
@@ -430,9 +459,9 @@ func _ready() -> void:
 		mi_b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		mi_b.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		if mob_bo:
-			mi_b.lod_bias = 0.45
-			mi_b.visibility_range_end = 78.0
-			mi_b.visibility_range_end_margin = 8.0
+			mi_b.lod_bias = 0.28
+			mi_b.visibility_range_end = 52.0
+			mi_b.visibility_range_end_margin = 6.0
 		skel.add_child(mi_b)
 		mi_b.skeleton = NodePath("..")
 		mi_b.extra_cull_margin = 1.6

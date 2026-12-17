@@ -221,76 +221,78 @@ func ap_dung(m: Muc) -> void:
 	if mat_troi:
 		mat_troi.light_bake_mode = Light3D.BAKE_DISABLED
 
-	# ---- PIPELINE CHUYÊN SÂU ANDROID / SAMSUNG GALAXY NOTE 20 ULTRA (VULKAN MOBILE TBDR + MSAA 2X ON-TILE + NATIVE 1:1 CAO!) ----
+	# ---- PIPELINE CHUYÊN SÂU ANDROID / SAMSUNG GALAXY NOTE 20 ULTRA (VULKAN MOBILE TBDR + SCALE 3D 0.72x + UI 2D NATIVE + KHÔNG MSAA + PSSM 2-SPLITS!) ----
 	if che_do_mobile:
 		vp.use_taa = false
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-		vp.msaa_3d = Viewport.MSAA_2X
+		vp.texture_mipmap_bias = 0.0
+		vp.msaa_3d = Viewport.MSAA_DISABLED
 		env.ssao_enabled = false
 		env.ssil_enabled = false
 		env.ssr_enabled = false
 		env.volumetric_fog_enabled = false
 		env.fog_enabled = true
 		env.glow_enabled = true
-		env.glow_bloom = 0.032
+		env.glow_bloom = 0.028
 		var suong_v := get_node_or_null("SuongDat") as Node3D
 		if suong_v:
 			suong_v.visible = false
 		var win_m := get_window()
 		var short_px := mini(win_m.size.x, win_m.size.y) if win_m else 1080
-		var la_wqhd := short_px > 1160 # 1440p WQHD+ trên Note 20 Ultra vs 1080p FHD+ 120Hz mặc định
+		var la_wqhd := short_px > 1160 # 1440p WQHD+ trên Note 20 Ultra vs 1080p FHD+ mặc định
 		_drs_warmup_t = 0.0
 		_drs_acc_t = 0.0
 		_drs_frames = 0
 		_drs_low_streak = 0.0
 		_drs_high_streak = 0.0
 		match m:
-			Muc.THAP: # MƯỢT 90-120Hz (siêu mát máy Exynos 990 / SD865+)
-				_drs_vfx_max = 0.50
+			Muc.THAP: # SIÊU MÁT MÁY EXYNOS 990 (FSR 1.0 0.62x + Shadow Orthogonal 40m -> 60 FPS bền bỉ)
+				_drs_vfx_max = 0.48
 				DoiBo.vfx_chat_luong = _drs_vfx_max
-				_drs_scale_max = 0.68 if la_wqhd else 0.74
+				_drs_scale_max = 0.56 if la_wqhd else 0.62
 				_drs_scale_cur = _drs_scale_max
-				target_fps_mobile = 90
+				target_fps_mobile = 60
 				vp.scaling_3d_scale = _drs_scale_cur
-				vp.mesh_lod_threshold = 2.45
+				vp.mesh_lod_threshold = 2.60
 				RenderingServer.directional_shadow_atlas_set_size(1024, true)
 				if mat_troi:
 					mat_troi.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-					mat_troi.directional_shadow_max_distance = 58.0
+					mat_troi.directional_shadow_max_distance = 40.0
+					mat_troi.directional_shadow_blend_splits = false
+				dat_cas(bat_cas, 0.50)
+			Muc.TRUNG_BINH: # CÂN BẰNG 60 FPS SẮC NÉT (Mặc định Note 20 Ultra: 3D 0.72x ~268 PPI + UI 2D native + PSSM 2 Splits 48m!)
+				_drs_vfx_max = 0.64
+				DoiBo.vfx_chat_luong = _drs_vfx_max
+				_drs_scale_max = 0.66 if la_wqhd else 0.72
+				_drs_scale_cur = _drs_scale_max
+				target_fps_mobile = 60
+				vp.scaling_3d_scale = _drs_scale_cur
+				vp.mesh_lod_threshold = 2.05
+				RenderingServer.directional_shadow_atlas_set_size(1536, true)
+				if mat_troi:
+					mat_troi.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+					mat_troi.directional_shadow_split_1 = 0.30
+					mat_troi.directional_shadow_max_distance = 48.0
 					mat_troi.directional_shadow_blend_splits = false
 				dat_cas(bat_cas, 0.55)
-			Muc.TRUNG_BINH: # CÂN BẰNG 60+ SIÊU NÉT (Mặc định Note 20 Ultra: ~918p..1094p + MSAA 2x)
-				_drs_vfx_max = 0.68
+			Muc.CAO: # ĐỒ HỌA CAO NÉT (3D 0.80x ~298 PPI + PSSM 2 Splits 62m -> giữ >60 FPS mát máy!)
+				_drs_vfx_max = 0.78
 				DoiBo.vfx_chat_luong = _drs_vfx_max
-				_drs_scale_max = 0.76 if la_wqhd else 0.85
+				_drs_scale_max = 0.72 if la_wqhd else 0.80
 				_drs_scale_cur = _drs_scale_max
 				target_fps_mobile = 60
 				vp.scaling_3d_scale = _drs_scale_cur
-				vp.mesh_lod_threshold = 1.85
+				vp.mesh_lod_threshold = 1.50
 				RenderingServer.directional_shadow_atlas_set_size(1536, true)
 				if mat_troi:
 					mat_troi.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-					mat_troi.directional_shadow_split_1 = 0.28
-					mat_troi.directional_shadow_max_distance = 76.0
+					mat_troi.directional_shadow_split_1 = 0.26
+					mat_troi.directional_shadow_max_distance = 62.0
 					mat_troi.directional_shadow_blend_splits = false
-				dat_cas(bat_cas, 0.62)
-			Muc.CAO: # SIÊU NÉT 1:1 NATIVE (FHD+ 1080p bỏ luôn pass blit upscale Bilinear -> 0 mờ, -36MB VRAM!)
-				_drs_vfx_max = 0.82
-				DoiBo.vfx_chat_luong = _drs_vfx_max
-				_drs_scale_max = 0.85 if la_wqhd else 1.00
-				_drs_scale_cur = _drs_scale_max
-				target_fps_mobile = 60
-				vp.scaling_3d_scale = _drs_scale_cur
-				vp.mesh_lod_threshold = 1.35
-				RenderingServer.directional_shadow_atlas_set_size(1536, true)
-				if mat_troi:
-					mat_troi.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-					mat_troi.directional_shadow_split_1 = 0.24
-					mat_troi.directional_shadow_max_distance = 98.0
-					# Giữ blend_splits=false đồng nhất mọi mức Mobile -> triệt tiêu 96ms biên dịch lại permutation shader bóng & tiết kiệm đọc 2 cascade Mali-G77!
-					mat_troi.directional_shadow_blend_splits = false
-				dat_cas(bat_cas, 0.68)
+				dat_cas(bat_cas, 0.60)
 		if OS.has_feature("mobile") or OS.get_name() == "Android":
+			# Khóa cứng 60 FPS + V-Sync trên Note 20 Ultra (màn 120Hz) tránh đẩy GPU 96% kích hoạt bẫy khóa xung nhiệt 377 MHz!
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 			Engine.max_fps = target_fps_mobile
 		if anh_sang:
 			if anh_sang.has_method("dat_chat_luong_tia"):
@@ -473,10 +475,10 @@ func _process(dt: float) -> void:
 					if avg_fps < float(target_fps_mobile) - 3.5:
 						_drs_low_streak += 1.25
 						_drs_high_streak = 0.0
-						if _drs_low_streak >= 2.5 and (_drs_scale_cur > 0.68 or DoiBo.vfx_chat_luong > 0.44):
-							_drs_scale_cur = maxf(_drs_scale_cur - 0.04, 0.68)
+						if _drs_low_streak >= 2.5 and (_drs_scale_cur > 0.56 or DoiBo.vfx_chat_luong > 0.42):
+							_drs_scale_cur = maxf(_drs_scale_cur - 0.04, 0.56)
 							vp.scaling_3d_scale = _drs_scale_cur
-							DoiBo.vfx_chat_luong = maxf(DoiBo.vfx_chat_luong - 0.06, 0.42)
+							DoiBo.vfx_chat_luong = maxf(DoiBo.vfx_chat_luong - 0.06, 0.40)
 							_drs_low_streak = 0.0
 					elif avg_fps >= float(target_fps_mobile) - 0.8:
 						_drs_high_streak += 1.25

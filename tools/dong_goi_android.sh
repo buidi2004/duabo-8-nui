@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Đóng gói APK Release arm64-v8a (Vulkan Mobile + MSAA 2x + ASTC/ETC2) tối ưu cho Samsung Galaxy Note 20 Ultra
+# Đóng gói APK Release arm64-v8a (Vulkan Mobile TBDR FP16 + ASTC + Scale 0.72x + PSSM 2-Splits + 0 MSAA) tối ưu 60 FPS cho Samsung Galaxy Note 20 Ultra
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="$ROOT/build/android"

@@ -308,14 +308,16 @@ func _la_mobile() -> bool:
 
 func _tao_bau_troi() -> void:
 	var env := moi_truong.environment
+	var mob_sky := _la_mobile()
 	_sky_mat = ShaderMaterial.new()
-	_sky_mat.shader = load("res://shaders/bau_troi.gdshader")
+	_sky_mat.shader = load("res://shaders/bau_troi_mobile.gdshader" if mob_sky else "res://shaders/bau_troi.gdshader")
 	_sky_mat.set_shader_parameter("tex_may", load("res://assets/map/bau_troi/may_cumulus.png"))
-	_sky_mat.set_shader_parameter("che_do_mobile", _la_mobile())
+	_sky_mat.set_shader_parameter("che_do_mobile", mob_sky)
 	var sky := Sky.new()
 	sky.sky_material = _sky_mat
-	sky.radiance_size = Sky.RADIANCE_SIZE_128 if _la_mobile() else Sky.RADIANCE_SIZE_256
-	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky.radiance_size = Sky.RADIANCE_SIZE_128 if mob_sky else Sky.RADIANCE_SIZE_256
+	# Trên Mobile dùng PROCESS_MODE_QUALITY + global troi_thoi_gian -> chỉ nướng Radiance 1 lần khi đổi buổi (0ms mỗi frame!)
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY if mob_sky else Sky.PROCESS_MODE_INCREMENTAL
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY

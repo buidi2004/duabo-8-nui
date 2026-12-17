@@ -344,6 +344,9 @@ func _khoi_tao_truong_bun() -> void:
 	_mat_bun = _ruong.get_active_material(0) as ShaderMaterial
 	if _mat_bun == null:
 		return
+	if la_mob:
+		# Chuyển sang shader bùn ruộng bản Mobile TBDR (100% Opaque Early-Z, mediump FP16, bỏ 4 vòng Kelvin per-pixel)
+		_mat_bun.shader = load("res://shaders/bun_ruong_mobile.gdshader")
 	var tex_n: Variant = _mat_bun.get_shader_parameter("nhieu")
 	if tex_n is NoiseTexture2D and (tex_n as NoiseTexture2D).noise != null:
 		var nt := tex_n as NoiseTexture2D
@@ -624,7 +627,8 @@ func _process(dt: float) -> void:
 		var dang_xem_cb := camera != null and camera.has_method("dang_o_chuong_bo") and bool(camera.call("dang_o_chuong_bo"))
 		var dang_dat_cb := bool(cb_n.get("dang_duoc_dat")) or bool(cb_n.get("da_tach_khoi_chuong"))
 		var nguong_nhe := 44.0 if la_mob_opt else 62.0
-		var xa_cb := camera == null or camera.global_position.distance_to(cb_n.global_position) > nguong_nhe
+		var dang_dua_mob := la_mob_opt and (trang_thai_dua == TrangThaiDua.DANG_DUA or trang_thai_dua == TrangThaiDua.DEM_NGUOC)
+		var xa_cb := dang_dua_mob or camera == null or camera.global_position.distance_to(cb_n.global_position) > nguong_nhe
 		if cb_n.has_method("dat_che_do_nhe"):
 			cb_n.call("dat_che_do_nhe", xa_cb and not dang_cs and not dang_xem_cb and not dang_dat_cb)
 		if bool(cb_n.get("dang_duoc_dat")) and cb_n.has_method("da_vao_san_dua"):
@@ -641,13 +645,19 @@ func _process(dt: float) -> void:
 	var nguong_doi_chay := 66.0 if la_mob_opt else 76.0
 	for _di in 2:
 		var d_opt: Node3D = doi_truoc if _di == 0 else doi_sau
-		if is_instance_valid(d_opt) and d_opt.has_method("dat_che_do_xa"):
-			var xa_d := false
-			if co_the_giam_doi and camera != null:
+		if is_instance_valid(d_opt):
+			var dist_d := 0.0
+			if camera != null and d_opt.has_method("vi_tri_bua"):
 				var pb_w: Vector3 = d_opt.call("vi_tri_bua")
-				var dist_d := camera.global_position.distance_to(pb_w)
-				xa_d = dist_d > (nguong_doi if float(d_opt.get("v")) < 0.08 else nguong_doi_chay)
-			d_opt.call("dat_che_do_xa", xa_d)
+				dist_d = camera.global_position.distance_to(pb_w)
+			if d_opt.has_method("dat_che_do_xa"):
+				var xa_d := false
+				if co_the_giam_doi and camera != null:
+					xa_d = dist_d > (nguong_doi if float(d_opt.get("v")) < 0.08 else nguong_doi_chay)
+				d_opt.call("dat_che_do_xa", xa_d)
+			if la_mob_opt and camera != null and d_opt.has_method("cap_nhat_vat_lieu_xa_mobile"):
+				# Phân tầng shader lông bò trên Mobile: <16m full lông/mồ hôi/bùn, >16m 1-tap ASTC siêu nhẹ chống lấp lánh!
+				d_opt.call("cap_nhat_vat_lieu_xa_mobile", dist_d > 16.0)
 
 	# 3) Máy trạng thái Luật Đua Bò Bảy Núi thật + Đa Chế Độ (Đua Nhanh / Mùa Giải / Time Trial & Ghost / Lôi Đài / Thử Thách / 2P Bo3)
 	if dang_cutscene():

@@ -357,7 +357,7 @@ func _dung_nhan_vat() -> void:
 	mesh_mi.extra_cull_margin = 1.2
 	var mob_pl := OS.has_feature("mobile") or OS.get_name() == "Android" or str(RenderingServer.get_current_rendering_method()) in ["mobile", "gl_compatibility"]
 	# Giữ lưới mịn quanh mặt/bàn tay/khớp vai/khuỷu/cổ tay/gối cho nhân vật người chơi chính ở cận cảnh 3rd-person & dắt bò!
-	mesh_mi.lod_bias = 0.72 if mob_pl else 0.92
+	mesh_mi.lod_bias = 0.56 if mob_pl else 0.92
 	var m_nai_b: ArrayMesh = DoiBo.lay_mesh_bong_nai_chung()
 	if m_nai_b != null and m_nai_b.get_surface_count() > 0:
 		var mb_pl := MeshInstance3D.new()
@@ -366,6 +366,10 @@ func _dung_nhan_vat() -> void:
 		mb_pl.skin = skin
 		mb_pl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		mb_pl.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		if mob_pl:
+			mb_pl.lod_bias = 0.28
+			mb_pl.visibility_range_end = 52.0
+			mb_pl.visibility_range_end_margin = 6.0
 		skel.add_child(mb_pl)
 		mb_pl.skeleton = NodePath("..")
 		mb_pl.extra_cull_margin = 1.2

@@ -556,7 +556,7 @@ static func _nap_meta_nai_chung() -> void:
 		if _nai_mesh == null:
 			_nai_mesh = NapMesh.tao("nai", _tao_vat_lieu_nai(), true)
 		if _nai_mesh_bong == null:
-			_nai_mesh_bong = NapMesh.tao_bong("nai", _nai_mesh, [0, 2, 4, 5, 6], {0: 2730, 2: 704, 4: 682, 5: 428, 6: 488})
+			_nai_mesh_bong = NapMesh.tao_bong("nai", _nai_mesh, [0, 2, 4, 5, 6], {0: 1050, 2: 260, 4: 280, 5: 200, 6: 180} if _la_mobile_nai() else {0: 2730, 2: 704, 4: 682, 5: 428, 6: 488})
 		# Tạo sẵn mesh góc nhìn thứ nhất lúc nạp cảnh -> 0ms khựng biên dịch pipeline khi nhấn [V] đổi góc!
 		lay_mesh_nai_fp()
 	else:
@@ -709,7 +709,16 @@ static func lay_mesh_bong_nai_chung() -> ArrayMesh:
 	return _nai_mesh_bong
 
 
+static func _la_mobile_nai() -> bool:
+	var rm := str(RenderingServer.get_current_rendering_method())
+	return OS.has_feature("mobile") or OS.get_name() == "Android" or rm == "mobile" or rm == "gl_compatibility"
+
+
 static func _tao_vat_lieu_nai() -> Array:
+	var mob := _la_mobile_nai()
+	var sh_da := "res://thu_tuc/shaders/nhan_vat_da_mobile.gdshader" if mob else "res://thu_tuc/shaders/nhan_vat_da.gdshader"
+	var sh_cut := "res://thu_tuc/shaders/nhan_vat_cutout_mobile.gdshader" if mob else "res://thu_tuc/shaders/nhan_vat_cutout.gdshader"
+	var sh_opaq := "res://thu_tuc/shaders/nhan_vat_opaque_mobile.gdshader" if mob else "res://thu_tuc/shaders/nhan_vat_opaque.gdshader"
 	var bun_alb: Texture2D = load("res://assets/map/dia_hinh/tex/0_bun_uot_albedo_height.png")
 	var bun_nr: Texture2D = load("res://assets/map/dia_hinh/tex/0_bun_uot_normal_rough.png")
 	var base := {
@@ -717,17 +726,17 @@ static func _tao_vat_lieu_nai() -> Array:
 		"tex_bun_alb": bun_alb,
 		"tex_bun_nr": bun_nr,
 	}
-	var m0 := NapMesh.shader_mat("res://thu_tuc/shaders/nhan_vat_da.gdshader", base.merged({
+	var m0 := NapMesh.shader_mat(sh_da, base.merged({
 		"tex_alb": load("res://assets/nguoi/tex/da_nai_alb.png"),
 		"tex_nor": load("res://assets/nguoi/tex/da_nai_nor.png"),
 		"tex_detail": load("res://assets/nguoi/tex/da_nai_sacmat.png"),
 	}))
-	var m1 := NapMesh.shader_mat("res://thu_tuc/shaders/nhan_vat_cutout.gdshader", base.merged({
+	var m1 := NapMesh.shader_mat(sh_cut, base.merged({
 		"loai": 11,
 		"bun_cao": 0.0,
 		"tex_alb": load("res://assets/nguoi/tex/mat_nau_alb.png"),
 	}))
-	var m2 := NapMesh.shader_mat("res://thu_tuc/shaders/nhan_vat_cutout.gdshader", base.merged({
+	var m2 := NapMesh.shader_mat(sh_cut, base.merged({
 		"loai": 12,
 		"bun_cao": 0.0,
 		"alpha_cut": 0.26,
@@ -739,17 +748,17 @@ static func _tao_vat_lieu_nai() -> Array:
 		"alpha_gain": 1.12,
 		"tint_mau": Color(0.055, 0.042, 0.035),
 	})
-	var m4 := NapMesh.shader_mat("res://thu_tuc/shaders/nhan_vat_opaque.gdshader", base.merged({
+	var m4 := NapMesh.shader_mat(sh_opaq, base.merged({
 		"loai": 13,
 		"tex_nor": load("res://assets/nguoi/tex/suit06_ao_nor.png"),
 		"tex_detail": load("res://assets/nguoi/tex/suit06_ao_arm.png"),
 	}))
-	var m5 := NapMesh.shader_mat("res://thu_tuc/shaders/nhan_vat_opaque.gdshader", base.merged({
+	var m5 := NapMesh.shader_mat(sh_opaq, base.merged({
 		"loai": 14,
 		"tex_nor": load("res://assets/nguoi/tex/suit06_quan_nor.png"),
 		"tex_detail": load("res://assets/nguoi/tex/suit06_quan_arm.png"),
 	}))
-	var m6 := NapMesh.shader_mat("res://thu_tuc/shaders/nhan_vat_opaque.gdshader", base.merged({
+	var m6 := NapMesh.shader_mat(sh_opaq, base.merged({
 		"loai": 15,
 		"tex_alb": load("res://assets/nguoi/tex/khan_ran_alb.png"),
 		"tex_nor": load("res://assets/nguoi/tex/khan_ran_nor.png"),
@@ -760,7 +769,7 @@ static func _tao_vat_lieu_nai() -> Array:
 		"alpha_gain": 1.05,
 		"tint_mau": Color(0.036, 0.027, 0.022),
 	})
-	var m8 := NapMesh.shader_mat("res://thu_tuc/shaders/nhan_vat_opaque.gdshader", base.merged({
+	var m8 := NapMesh.shader_mat(sh_opaq, base.merged({
 		"loai": 16,
 		"bun_cao": 0.0,
 	}))
@@ -967,12 +976,12 @@ func _tao_nai_co_xuong() -> void:
 		nai_skel.add_child(nai)
 		nai.skeleton = NodePath("..")
 		nai.extra_cull_margin = 1.2
-		var mob_lb := OS.has_feature("mobile") or OS.get_name() == "Android" or str(RenderingServer.get_current_rendering_method()) in ["mobile", "gl_compatibility"]
-		# Giữ lưới mịn quanh khớp mặt/tay/vai/khuỷu/gối/khăn rằn cho nài bò cận cảnh PC (đội xa tự hạ xuống 0.18!)
-		nai.lod_bias = 0.62 if mob_lb else 0.90
+		var mob_lb := _la_mobile_nai()
+		# Giữ lưới mịn quanh khớp mặt/tay/vai/khuỷu/gối/khăn rằn cho nài bò cận cảnh PC; Mobile gọt LOD proxy bóng gọn chuẩn 48m!
+		nai.lod_bias = 0.50 if mob_lb else 0.90
 		if mob_lb:
-			nai.visibility_range_end = 128.0
-			nai.visibility_range_end_margin = 14.0
+			nai.visibility_range_end = 118.0
+			nai.visibility_range_end_margin = 12.0
 		if _nai_mesh_bong != null and _nai_mesh_bong.get_surface_count() > 0:
 			var nai_b := MeshInstance3D.new()
 			nai_b.name = "NaiShadowProxy"
@@ -981,9 +990,9 @@ func _tao_nai_co_xuong() -> void:
 			nai_b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			nai_b.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			if mob_lb:
-				nai_b.lod_bias = 0.45
-				nai_b.visibility_range_end = 78.0
-				nai_b.visibility_range_end_margin = 8.0
+				nai_b.lod_bias = 0.28
+				nai_b.visibility_range_end = 52.0
+				nai_b.visibility_range_end_margin = 6.0
 			nai_skel.add_child(nai_b)
 			nai_b.skeleton = NodePath("..")
 			nai_b.extra_cull_margin = 1.2
@@ -1012,6 +1021,10 @@ func _tao_nai_co_xuong() -> void:
 		rein_tail.transform = Transform3D(Basis(ax_xL, ax_yL, ax_zL), _grip_L)
 		_att_hand_L.add_child(rein_tail)
 		_rein_tail_node = rein_tail
+		if _la_mobile:
+			for ch_rt in rein_tail.get_children():
+				if ch_rt is GeometryInstance3D:
+					(ch_rt as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 		_att_hand_R = BoneAttachment3D.new()
 		_att_hand_R.name = "GanTayPhai"
@@ -1026,6 +1039,10 @@ func _tao_nai_co_xuong() -> void:
 		var ax_z := ax_x.cross(ax_y).normalized()
 		_xa_lul_base_xf = Transform3D(Basis(ax_x, ax_y, ax_z), _grip_R)
 		_xa_lul_node.transform = _xa_lul_base_xf
+		if _la_mobile:
+			for ch_xl in _xa_lul_node.get_children():
+				if ch_xl is GeometryInstance3D:
+					(ch_xl as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_att_hand_R.add_child(_xa_lul_node)
 
 		# Bộ mô phỏng vải C++ gốc Godot 4.8 (SpringBoneSimulator3D + 2 capsule chống xuyên ngực/cổ) cho 12 xương khăn rằn!
@@ -1385,11 +1402,15 @@ func _tao_can_va_day_cuong() -> void:
 	_day_trai = MeshInstance3D.new()
 	_day_trai.mesh = d_mesh
 	_day_trai.material_override = _day_mat_L
+	if _la_mobile:
+		_day_trai.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_day_trai)
 
 	_day_phai = MeshInstance3D.new()
 	_day_phai.mesh = d_mesh
 	_day_phai.material_override = _day_mat_R
+	if _la_mobile:
+		_day_phai.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_day_phai)
 
 
@@ -4395,12 +4416,24 @@ func dat_che_do_xa(xa: bool) -> void:
 			if is_instance_valid(vp_fx):
 				vp_fx.emitting = false
 	if is_instance_valid(nai):
-		nai.lod_bias = (0.18 if xa else (0.62 if _la_mobile else 0.78))
+		nai.lod_bias = (0.18 if xa else (0.50 if _la_mobile else 0.78))
 	for b_ox in bo:
 		if is_instance_valid(b_ox):
 			var bmi: MeshInstance3D = b_ox.get("mi")
 			if is_instance_valid(bmi):
-				bmi.lod_bias = (0.20 if xa else (0.62 if _la_mobile else 0.78))
+				bmi.lod_bias = (0.20 if xa else (0.50 if _la_mobile else 0.78))
+			if _la_mobile and b_ox.has_method("dat_vat_lieu_xa_mobile"):
+				b_ox.call("dat_vat_lieu_xa_mobile", xa)
+
+
+## Đổi shader lông bò tầm xa (>16m) riêng cho Mobile TBDR trong lúc đua (0 ảnh hưởng vật lý hay bò trước camera!)
+func cap_nhat_vat_lieu_xa_mobile(xa: bool) -> void:
+	if not _la_mobile:
+		return
+	var dung_xa := xa or _che_do_xa
+	for b_ox in bo:
+		if is_instance_valid(b_ox) and b_ox.has_method("dat_vat_lieu_xa_mobile"):
+			b_ox.call("dat_vat_lieu_xa_mobile", dung_xa)
 
 
 func _physics_process(dt: float) -> void:

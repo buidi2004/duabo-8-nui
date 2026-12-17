@@ -1007,6 +1007,9 @@ func _nha_khoa_chuot() -> void:
 
 
 func _khi_doi_khoa_chuot(bat: bool, tam_mo_alt: bool) -> void:
+	if _la_mobile:
+		bat = false
+		tam_mo_alt = false
 	if _panel_chuot_guide:
 		_panel_chuot_guide.visible = bat
 		if bat and _lbl_chuot_guide:
@@ -3839,7 +3842,7 @@ func _chuyen_an_ui() -> void:
 func _can_chinh_phu_de_mobile() -> void:
 	if not _la_mobile or _panel_phu_de == null:
 		return
-	var top_y := (84.0 + maxf(_panel_toast.size.y, 34.0) + 6.0) if (_panel_toast != null and _panel_toast.visible) else 80.0
+	var top_y := (_panel_toast.offset_top + maxf(_panel_toast.size.y, 34.0) + 8.0) if (_panel_toast != null and _panel_toast.visible) else 80.0
 	_panel_phu_de.offset_top = top_y
 	_panel_phu_de.offset_bottom = top_y + 42.0
 

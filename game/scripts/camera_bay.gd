@@ -460,7 +460,7 @@ func chuyen_goc_nhin_1_3() -> void:
 
 
 func dat_khoa_chuot(bat: bool, im_lang := false, luu_tuy_chon := false) -> void:
-	var khong_pc := OS.has_feature("mobile") or OS.get_name() == "Android" or DisplayServer.get_name() == "headless"
+	var khong_pc := OS.has_feature("mobile") or OS.get_name() == "Android" or DisplayServer.get_name() == "headless" or str(RenderingServer.get_current_rendering_method()) in ["mobile", "gl_compatibility"]
 	var chan_bat: bool = khong_pc or khoa_cutscene or (_san_dua != null and (bool(_san_dua.get("dang_2_nguoi")) or bool(_san_dua.get("chan_dieu_khien_ui"))))
 	var target_bat := bat and not chan_bat
 	if luu_tuy_chon and not khong_pc:
@@ -490,7 +490,7 @@ func dat_khoa_chuot(bat: bool, im_lang := false, luu_tuy_chon := false) -> void:
 func tu_dong_bat_khoa_chuot() -> void:
 	if not tu_dong_an_tro or khoa_chuot:
 		return
-	if OS.has_feature("mobile") or OS.get_name() == "Android" or DisplayServer.get_name() == "headless":
+	if OS.has_feature("mobile") or OS.get_name() == "Android" or DisplayServer.get_name() == "headless" or str(RenderingServer.get_current_rendering_method()) in ["mobile", "gl_compatibility"]:
 		return
 	if not DisplayServer.window_is_focused():
 		return

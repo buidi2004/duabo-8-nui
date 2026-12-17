@@ -139,7 +139,7 @@ func _tao_kien_truc_va_dao_cu() -> void:
 	chuong.mesh = XomAG.chuong_bo_chuan_mien_tay()
 	chuong.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if _la_mobile:
-		chuong.lod_bias = 0.65
+		chuong.lod_bias = 0.52
 	add_child(chuong)
 	_chuong_mi = chuong
 
@@ -149,9 +149,9 @@ func _tao_kien_truc_va_dao_cu() -> void:
 	chuong_bong.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	chuong_bong.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	if _la_mobile:
-		chuong_bong.visibility_range_end = 78.0
-		chuong_bong.visibility_range_end_margin = 10.0
-		chuong_bong.lod_bias = 0.45
+		chuong_bong.visibility_range_end = 46.0
+		chuong_bong.visibility_range_end_margin = 6.0
+		chuong_bong.lod_bias = 0.20
 	add_child(chuong_bong)
 	_chuong_bong = chuong_bong
 
@@ -438,13 +438,15 @@ func _tao_bo_va_nguoi() -> void:
 			bmi.set_instance_shader_parameter("do_bun", mv)
 			var is_hero_ox := (b_clean == _bo_L or b_clean == _bo_R)
 			# Giữ lưới mịn sắc nét quanh khớp chân/vai/móng cho đôi bò chính ở gần, giữ nhẹ cho 4 con bò nền để Chuồng Bò đạt >75 FPS PC!
-			bmi.lod_bias = (0.72 if is_hero_ox else 0.36) if _la_mobile else (0.85 if is_hero_ox else 0.38)
+			bmi.lod_bias = (0.54 if is_hero_ox else 0.28) if _la_mobile else (0.85 if is_hero_ox else 0.38)
 			if is_hero_ox:
 				_cb_hero_ox_mis.append(bmi)
 			else:
-				bmi.visibility_range_end = 50.0 if _la_mobile else 115.0
+				bmi.visibility_range_end = 46.0 if _la_mobile else 115.0
 				bmi.visibility_range_end_margin = 6.0 if _la_mobile else 10.0
 				_cb_char_mis.append(bmi)
+				if _la_mobile and b_clean.has_method("dat_vat_lieu_xa_mobile"):
+					b_clean.call("dat_vat_lieu_xa_mobile", true)
 			var bsk: Node = b_clean.get("skel")
 			var bsp: GeometryInstance3D = bsk.get_node_or_null("BoShadowProxy") as GeometryInstance3D if bsk != null else null
 			if b_clean == _bo_an_co or b_clean == _bo_nghi:
@@ -553,18 +555,29 @@ func dat_che_do_nhe(nhe: bool) -> void:
 	if che_do_nhe == nhe:
 		return
 	che_do_nhe = nhe
-	var rest_ox_lb := (0.18 if nhe else 0.36) if _la_mobile else (0.20 if nhe else 0.38)
+	var rest_ox_lb := (0.16 if nhe else 0.28) if _la_mobile else (0.20 if nhe else 0.38)
 	for cmi in _cb_char_mis:
 		if is_instance_valid(cmi):
 			cmi.lod_bias = rest_ox_lb
-	var human_lb := (0.16 if nhe else 0.58) if _la_mobile else (0.22 if nhe else 0.82)
+	var human_lb := (0.14 if nhe else 0.48) if _la_mobile else (0.22 if nhe else 0.82)
 	for hmi in _cb_human_mis:
 		if is_instance_valid(hmi):
 			hmi.lod_bias = human_lb
-	var hero_ox_lb := (0.20 if nhe else 0.72) if _la_mobile else (0.26 if nhe else 0.90)
+	var hero_ox_lb := (0.18 if nhe else 0.54) if _la_mobile else (0.26 if nhe else 0.90)
 	for omi in _cb_hero_ox_mis:
 		if is_instance_valid(omi):
 			omi.lod_bias = hero_ox_lb
+	if _la_mobile:
+		for bh in [_bo_L, _bo_R]:
+			if is_instance_valid(bh) and bh.has_method("dat_vat_lieu_xa_mobile"):
+				bh.call("dat_vat_lieu_xa_mobile", nhe)
+		# Khi đang đua xa Chuồng >44m trên Mobile: ẩn tạm động vật/người/xe máy bên trong chuồng (giữ nguyên 100% khung mái chuồng 3 gian!) -> cắt ~40k tri & ~28 DC!
+		for nd_cb in [_bo_an_co, _bo_nghi, _bo_vang_buoc, _be_con, _bo_L, _bo_R, _nai_dat, _phu_ta, _ong_hai, _ach_dong, _bua_dong, _can_bua]:
+			if is_instance_valid(nd_cb):
+				(nd_cb as Node3D).visible = not nhe
+		for xmi_v in _cb_xe_mis:
+			if is_instance_valid(xmi_v):
+				xmi_v.visible = not nhe
 	for gn in _ga_nodes:
 		if is_instance_valid(gn):
 			(gn as Node3D).visible = not nhe
@@ -573,9 +586,9 @@ func dat_che_do_nhe(nhe: bool) -> void:
 		if is_instance_valid(xmi):
 			xmi.cast_shadow = xm_cs
 	if is_instance_valid(_chuong_mi):
-		_chuong_mi.lod_bias = (0.26 if nhe else 0.65) if _la_mobile else (0.45 if nhe else 1.0)
+		_chuong_mi.lod_bias = (0.22 if nhe else 0.52) if _la_mobile else (0.45 if nhe else 1.0)
 	if is_instance_valid(_chuong_bong):
-		_chuong_bong.lod_bias = 0.24 if nhe else (0.30 if _la_mobile else 1.0)
+		_chuong_bong.lod_bias = (0.16 if nhe else 0.20) if _la_mobile else (0.24 if nhe else 1.0)
 	if is_instance_valid(_den_hien):
 		_den_hien.visible = not nhe
 	if is_instance_valid(_vfx_khoi_bep):
