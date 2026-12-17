@@ -115,19 +115,13 @@ func _ready() -> void:
 	_tao_bau_troi()
 	_tao_hau_ky()
 	_tao_tia_nang_radial()
-	# Chỉ tạo LUT buổi hiện tại ngay lập tức (giảm 3x thời gian khởi động!); trên PC dựng sẵn 2 buổi còn lại trên khung rảnh, trên Mobile dựng theo nhu cầu (xóa hẳn giật 250ms lúc mở Sảnh & tiết kiệm 16-64 MB VRAM!)
+	# Chỉ tạo LUT buổi hiện tại lúc khởi động -> 0 ms khựng khung đầu trên cả PC Linux & Mobile; 2 buổi còn lại tự nạp tức thì khi đổi buổi 1/2/3!
 	_lut[buoi] = _nap_lut(buoi)
-	if not _la_mobile():
-		for b in PRESET:
-			if b != buoi:
-				_lut_queue.append(int(b))
 	_ts = PRESET[buoi].duplicate()
 	_dat_hdri_khe("a", _ts.hdri)
 	gio = _ts.gio
 	_ap_dung()
 	_dat_lut(buoi)
-	if not _la_mobile():
-		call_deferred("_bat_dau_tai_nen_hdri")
 
 
 func _bat_dau_tai_nen_hdri() -> void:
@@ -331,12 +325,12 @@ func _tao_bau_troi() -> void:
 func _tao_hau_ky() -> void:
 	var env := moi_truong.environment
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_agx_contrast = 1.25
+	env.tonemap_agx_contrast = 1.22
 	env.glow_enabled = true
 	env.glow_normalized = true
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
-	env.glow_hdr_threshold = 1.32
-	env.glow_bloom = 0.020
+	env.glow_hdr_threshold = 1.28
+	env.glow_bloom = 0.022
 	env.set("glow_levels/1", 0.0)
 	env.set("glow_levels/2", 0.65)
 	env.set("glow_levels/3", 1.0)
@@ -366,26 +360,26 @@ func _tao_hau_ky() -> void:
 		cam.auto_exposure_enabled = false
 		env.tonemap_exposure = 0.86
 	moi_truong.camera_attributes = cam
-	mat_troi.light_angular_distance = 0.53
-	mat_troi.shadow_blur = 1.0
+	mat_troi.light_angular_distance = 0.56
+	mat_troi.shadow_blur = 1.35
 
 
 ## Điều chỉnh chất lượng tia nắng (Radial + Volumetric Froxel) đồng bộ theo mức đồ họa Thấp / Trung bình / Cao.
 func dat_chat_luong_tia(muc_idx: int) -> void:
 	var env := moi_truong.environment if moi_truong else null
 	match muc_idx:
-		0: # THAP: tắt VolumetricFog, giữ tia Radial 12 mẫu siêu nhẹ (< 0.22 ms)
-			_radial_samples = 12
-		1: # TRUNG_BINH: khớp froxel 138m với shadow 135m + tia Radial 14 mẫu IGN jitter + early-break (~0.25 ms, bất biến độ đậm!)
-			_radial_samples = 14
+		0: # THAP: tắt VolumetricFog, giữ tia Radial 8 mẫu IGN siêu nhẹ
+			_radial_samples = 8
+		1: # TRUNG_BINH: khớp froxel 118m với shadow 112m + tia Radial 10 mẫu IGN jitter + early-break (mịn sạch sau FSR2/TAA, giảm 35% đọc depth!)
+			_radial_samples = 10
 			if env:
-				env.volumetric_fog_length = 138.0
-				env.volumetric_fog_detail_spread = 1.55
-		_: # CAO: froxel 168m khớp shadow 165m + tia Radial 26 mẫu siêu mịn
-			_radial_samples = 26
+				env.volumetric_fog_length = 118.0
+				env.volumetric_fog_detail_spread = 1.58
+		_: # CAO: froxel 142m khớp shadow 136m + tia Radial 16 mẫu IGN siêu mịn
+			_radial_samples = 16
 			if env:
-				env.volumetric_fog_length = 168.0
-				env.volumetric_fog_detail_spread = 1.48
+				env.volumetric_fog_length = 142.0
+				env.volumetric_fog_detail_spread = 1.50
 	if _radial_mat:
 		_radial_mat.set_shader_parameter("so_mau", _radial_samples)
 

@@ -12,6 +12,7 @@ signal chon_che_do_mo_rong(tab_idx: int)
 signal chon_2_nguoi()
 signal chon_kham_pha()
 signal chon_chuong_bo()
+signal chon_dat_bo_ra_san()
 signal chon_cutscene()
 signal chon_phim_tat()
 signal dong_sanh()
@@ -352,6 +353,7 @@ var _mode_cards: Array[Button] = []
 var _mode_cbs: Array[Callable] = []
 var _btn_vao_san: Button
 var _btn_nhac: Button
+var _btn_an_tro: Button
 var _card_borders: Array[PanelContainer] = []
 var _card_prog_bars: Array[ColorRect] = []
 var _btns_dh: Array[Button] = []
@@ -807,6 +809,15 @@ func _dung_giao_dien() -> void:
 			chon_kham_pha.emit()
 	))
 
+	# Nút trải nghiệm chủ đạo: Người chơi tự tay cầm dây mũi dắt đôi bò từ Chuồng Bò ra sân đấu!
+	var b_dat_bo_sanh := _tao_nut_nho("DẮT ĐÔI BÒ TỪ CHUỒNG RA SÂN ĐẤU" if _la_mobile else "DẮT ĐÔI BÒ TỪ CHUỒNG RA SÂN ĐẤU  [F]", func() -> void:
+		tat()
+		chon_dat_bo_ra_san.emit()
+	, true, 12 if _la_mobile else 10)
+	b_dat_bo_sanh.custom_minimum_size = Vector2(0, 38 if _la_mobile else 32)
+	b_dat_bo_sanh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	modes_v.add_child(b_dat_bo_sanh)
+
 	# Hàng nút trải nghiệm nhanh: Khu Chuồng Bò 3D · Cutscene · Vào Sân
 	var extra_r := HBoxContainer.new()
 	extra_r.add_theme_constant_override("separation", 6)
@@ -1002,6 +1013,15 @@ func _dung_giao_dien() -> void:
 	_btn_nhac = _tao_nut_nho("Nhạc" if _la_mobile else "Nhạc [L]", _doi_nhac_le_hoi, false, 12 if _la_mobile else 10)
 	_btn_nhac.tooltip_text = "Đổi qua 12 bài nhạc Việt & Ngũ Âm Khmer [L]"
 	thb.add_child(_btn_nhac)
+	if not _la_mobile:
+		_btn_an_tro = _tao_nut_nho("Ẩn trỏ: Bật", func() -> void:
+			var cam_n: Node = san_dua.get("camera") if san_dua else null
+			if cam_n != null:
+				cam_n.set("tu_dong_an_tro", not (cam_n.get("tu_dong_an_tro") == true))
+				_cap_nhat_nut_he_thong()
+		, true, 10)
+		_btn_an_tro.tooltip_text = "Tự động ẩn trỏ chuột khi vào đua/đi bộ (bấm [Tab] trong game để bật/tắt nhanh)"
+		thb.add_child(_btn_an_tro)
 	thb.add_child(_tao_nut_nho("Hướng dẫn" if _la_mobile else "Phím [H]", func() -> void:
 		tat()
 		chon_phim_tat.emit()
@@ -1353,6 +1373,11 @@ func _cap_nhat_nut_he_thong() -> void:
 		var cs_on: bool = (san_dua.get("bat_cutscene") == true)
 		_btn_cutscene.text = "Cutscene: Bật" if cs_on else "Cutscene: Tắt"
 		_dat_style_nut_nho(_btn_cutscene, cs_on)
+	if _btn_an_tro and san_dua:
+		var cam_n: Variant = san_dua.get("camera")
+		var an_on: bool = (cam_n.get("tu_dong_an_tro") == true) if is_instance_valid(cam_n) else true
+		_btn_an_tro.text = "Ẩn trỏ: Bật" if an_on else "Ẩn trỏ: Tắt"
+		_dat_style_nut_nho(_btn_an_tro, an_on)
 	if _btn_native and cau_hinh:
 		if _la_mobile:
 			var drs_on: bool = (cau_hinh.get("drs_mobile_bat") == true)
@@ -1536,6 +1561,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		_sfx_ui("chon")
 		tat()
 		chon_chuong_bo.emit()
+	elif kc == KEY_F:
+		_sfx_ui("chon")
+		tat()
+		chon_dat_bo_ra_san.emit()
 	elif kc == KEY_K:
 		_sfx_ui("chon")
 		tat()

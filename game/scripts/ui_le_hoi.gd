@@ -56,10 +56,10 @@ class LaBanCtrl extends Control:
 		var g := Gradient.new()
 		g.offsets = PackedFloat32Array([0.0, 0.22, 0.78, 1.0])
 		g.colors = PackedColorArray([
-			Color(0.03, 0.035, 0.042, 0.0),
-			Color(0.03, 0.035, 0.042, 0.56),
-			Color(0.03, 0.035, 0.042, 0.56),
-			Color(0.03, 0.035, 0.042, 0.0),
+			Color(0.025, 0.030, 0.038, 0.0),
+			Color(0.025, 0.030, 0.038, 0.72),
+			Color(0.025, 0.030, 0.038, 0.72),
+			Color(0.025, 0.030, 0.038, 0.0),
 		])
 		_scrim_tex = GradientTexture2D.new()
 		_scrim_tex.gradient = g
@@ -723,6 +723,7 @@ var _lbl_che_do: Label
 var _lbl_vong_pill: Label
 var _pursuit: PursuitBarCtrl
 var _panel_minimap: PanelContainer
+var _panel_status_left: PanelContainer
 var _minimap: MinimapCtrl
 var _minimap_user_on := true
 
@@ -972,6 +973,11 @@ func khoi_tao(cfg: Node3D, as_ref: AnhSang, cam_ref: Camera3D, san_ref: Node3D, 
 		if san_dua and san_dua.has_method("chuyen_tham_quan_chuong_bo"):
 			san_dua.call("chuyen_tham_quan_chuong_bo")
 	)
+	_sanh_vao.connect("chon_dat_bo_ra_san", func() -> void:
+		_khi_dong_sanh()
+		if san_dua and san_dua.has_method("bat_dau_dat_bo_chuong"):
+			san_dua.call("bat_dau_dat_bo_chuong")
+	)
 	_sanh_vao.connect("chon_cutscene", func() -> void:
 		_khi_dong_sanh()
 		if san_dua and san_dua.has_method("phat_cutscene_intro"):
@@ -1016,7 +1022,7 @@ func _khi_doi_khoa_chuot(bat: bool, tam_mo_alt: bool) -> void:
 	if _crosshair:
 		_crosshair.visible = bat and not tam_mo_alt
 	if _btn_chuot_quick:
-		_btn_chuot_quick.text = "Hiện trỏ [Tab]" if bat else "Tắt trỏ [Tab]"
+		_btn_chuot_quick.text = "Hiện trỏ [Tab]" if bat else "Ẩn trỏ [Tab]"
 		_style_nut(_btn_chuot_quick, "active" if bat else "thuong", 10)
 	_last_hint_mode = -1
 	_cap_nhat_cham()
@@ -1145,6 +1151,8 @@ func _khi_dong_sanh() -> void:
 	_cap_nhat_cham()
 	_dong_bo_kich_thuoc_kinh_hud()
 	_cap_nhat_chan_ui()
+	if camera and camera.has_method("tu_dong_bat_khoa_chuot") and not _dang_cutscene:
+		camera.call_deferred("tu_dong_bat_khoa_chuot")
 
 
 ## Gắn nền kính mờ GPU (Frosted Glass) đúng chuẩn Godot 4:
@@ -1270,7 +1278,7 @@ func _tao_styles() -> void:
 	_st_panel = _tao_box(COL_BG, COL_BORDER, 1, 5, 10, 7)
 	_st_modal = _tao_box(COL_BG_DEEP, Color(1.0, 1.0, 1.0, 0.16), 1, 6, 14, 12)
 	_st_well = _tao_box(COL_BG_WELL, Color(1.0, 1.0, 1.0, 0.08), 1, 4, 10, 7)
-	_st_btn = _tao_box(Color(0.11, 0.12, 0.135, 0.80), Color(1.0, 1.0, 1.0, 0.10), 1, 4, 8, 4)
+	_st_btn = _tao_box(Color(0.065, 0.075, 0.092, 0.90), Color(1.0, 1.0, 1.0, 0.15), 1, 4, 8, 4)
 	_st_btn_hover = _tao_box(Color(0.17, 0.185, 0.205, 0.92), Color(1.0, 1.0, 1.0, 0.24), 1, 4, 8, 4)
 	_st_btn_active = _tao_box(Color(0.20, 0.175, 0.12, 0.94), COL_BORDER_HI, 1, 4, 8, 4)
 	_st_btn_chinh = _tao_box(Color(0.36, 0.27, 0.125, 0.97), COL_ACCENT, 1, 4, 10, 5)
@@ -1553,6 +1561,7 @@ func _dung_cum_tren_trai_va_minimap() -> void:
 
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel_status_left = p
 	_vb_left.add_child(p)
 	var p_mc := _gan_nen_kinh_mo(p, 5.0, 1.8, 10, 8)
 
@@ -1881,14 +1890,14 @@ func _dung_cum_tren_phai() -> void:
 	, "thuong", 11)
 	_btn_cam_3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	d_cam1.add_child(_btn_cam_3)
-	_btn_khoa_chuot = _tao_nut("Tắt trỏ [Tab]", func() -> void:
+	_btn_khoa_chuot = _tao_nut("Ẩn trỏ [Tab]", func() -> void:
 		if camera and camera.has_method("dat_khoa_chuot"):
 			var se_bat: bool = not bool(camera.get("khoa_chuot"))
 			if se_bat:
 				_dat_drawer(false)
-			camera.call("dat_khoa_chuot", se_bat)
+			camera.call("dat_khoa_chuot", se_bat, false, true)
 			_cap_nhat_cham()
-	, "thuong", 11, "Tắt trỏ chuột để xoay 360° Lên/Xuống tự do [Tab] · [Esc] hiện lại · Giữ [Alt] tạm hiện bấm HUD")
+	, "thuong", 11, "Ẩn/Hiện trỏ chuột để xoay 360° Lên/Xuống tự do [Tab] · [Esc] hiện lại · Giữ [Alt] tạm hiện bấm HUD")
 	_btn_khoa_chuot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	d_cam1.add_child(_btn_khoa_chuot)
 
@@ -1995,7 +2004,7 @@ func _dung_cum_tren_phai() -> void:
 	var d_cb_ctrl := HBoxContainer.new()
 	d_cb_ctrl.add_theme_constant_override("separation", 5)
 	p1.add_child(d_cb_ctrl)
-	var b_cbg := _tao_nut("Đổi góc chuồng [Q/E]", func() -> void:
+	var b_cbg := _tao_nut("Đổi góc chuồng" if _la_mobile else "Đổi góc chuồng [Q/E]", func() -> void:
 		if camera:
 			if not (camera.has_method("dang_o_chuong_bo") and bool(camera.call("dang_o_chuong_bo"))):
 				if san_dua and san_dua.has_method("chuyen_tham_quan_chuong_bo"):
@@ -2006,7 +2015,7 @@ func _dung_cum_tren_phai() -> void:
 	, "thuong", 10)
 	b_cbg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	d_cb_ctrl.add_child(b_cbg)
-	var b_cbp := _tao_nut("Đổi pha bò [Space]", func() -> void:
+	var b_cbp := _tao_nut("Đổi pha bò" if _la_mobile else "Đổi pha bò [Space]", func() -> void:
 		if camera:
 			if not (camera.has_method("dang_o_chuong_bo") and bool(camera.call("dang_o_chuong_bo"))):
 				if san_dua and san_dua.has_method("chuyen_tham_quan_chuong_bo"):
@@ -2017,7 +2026,7 @@ func _dung_cum_tren_phai() -> void:
 	, "thuong", 10)
 	b_cbp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	d_cb_ctrl.add_child(b_cbp)
-	var b_dat_cb := _tao_nut("Dắt đôi bò ra sân [F]", func() -> void:
+	var b_dat_cb := _tao_nut("Dắt đôi bò ra sân" if _la_mobile else "Dắt đôi bò ra sân [F]", func() -> void:
 		if san_dua and san_dua.has_method("bat_dau_dat_bo_chuong"):
 			san_dua.call("bat_dau_dat_bo_chuong")
 			_dat_drawer(false)
@@ -2293,7 +2302,7 @@ func _dung_cum_duoi_trai() -> void:
 	_panel_quick.grow_horizontal = Control.GROW_DIRECTION_END
 	_panel_quick.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root_ui.add_child(_panel_quick)
-	var q_mc := _gan_nen_kinh_mo(_panel_quick, 5.0, 1.8, 8, 5)
+	var q_mc := _gan_nen_kinh_mo(_panel_quick, 5.0, 1.8, 8, 5, Color(0.036, 0.044, 0.058, 0.88), Color(0.024, 0.030, 0.042, 0.94))
 
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 4)
@@ -2343,11 +2352,11 @@ func _dung_cum_duoi_trai() -> void:
 			_cap_nhat_cham()
 	, "thuong", 11, "Đổi 5 góc máy điện ảnh [C]"))
 
-	_btn_chuot_quick = _tao_nut("Tắt trỏ [Tab]", func() -> void:
+	_btn_chuot_quick = _tao_nut("Ẩn trỏ [Tab]", func() -> void:
 		if camera and camera.has_method("dat_khoa_chuot"):
 			_dat_drawer(false)
-			camera.call("dat_khoa_chuot", not bool(camera.get("khoa_chuot")))
-	, "thuong", 10, "Tắt/Bật trỏ chuột xoay 360° Lên/Xuống [Tab] · [Esc] hiện lại · Giữ [Alt] tạm hiện bấm HUD")
+			camera.call("dat_khoa_chuot", not bool(camera.get("khoa_chuot")), false, true)
+	, "thuong", 10, "Ẩn/Hiện trỏ chuột xoay 360° Lên/Xuống [Tab] · [Esc] hiện lại · Giữ [Alt] tạm hiện bấm HUD")
 	hb.add_child(_btn_chuot_quick)
 
 	hb.add_child(_tao_nut("Lại [R]", func() -> void:
@@ -2664,6 +2673,8 @@ func _dung_tuong_tac_va_dem_nguoc() -> void:
 		var dang_cb_now := camera != null and camera.has_method("dang_o_chuong_bo") and bool(camera.call("dang_o_chuong_bo"))
 		if dang_cb_now and san_dua.has_method("bat_dau_dat_bo_chuong"):
 			san_dua.call("bat_dau_dat_bo_chuong")
+		elif (not bool(san_dua.get("dang_di_bo"))) and bool(san_dua.get("vua_dat_bo_len_bua")) and int(san_dua.get("trang_thai_dua")) == 0 and san_dua.has_method("bat_dau_luot_dua"):
+			san_dua.call("bat_dau_luot_dua", false, false)
 		elif san_dua.has_method("bo_chuong_da_vao_san") and bool(san_dua.call("bo_chuong_da_vao_san")) and san_dua.has_method("co_the_len_bua") and bool(san_dua.call("co_the_len_bua")):
 			san_dua.call("len_bua_lai", true)
 		elif san_dua.has_method("dang_dat_bo_ra_san") and bool(san_dua.call("dang_dat_bo_ra_san")):
@@ -4224,7 +4235,7 @@ func _cap_nhat_cham() -> void:
 		if _btn_chuong_bo:
 			_style_nut(_btn_chuong_bo, "active" if cd_cam == 5 else "thuong", 10)
 		var kc_on: bool = bool(camera.get("khoa_chuot"))
-		_btn_khoa_chuot.text = _loc_nhan_mobile("Hiện trỏ [Tab]" if kc_on else "Tắt trỏ [Tab]")
+		_btn_khoa_chuot.text = _loc_nhan_mobile("Hiện trỏ [Tab]" if kc_on else "Ẩn trỏ [Tab]")
 		_style_nut(_btn_khoa_chuot, "active" if kc_on else "thuong", 11)
 		if _lbl_sens_val:
 			_set_lbl(_lbl_sens_val, "%d%%" % int(round(float(camera.get("do_nhay_chuot")) / 0.0030 * 100.0)))
@@ -4370,8 +4381,9 @@ func _process(dt: float) -> void:
 			_btn_cam_quick.tooltip_text = "Đang ở Góc 1 · Bấm [V] sang Góc 3" if la_fp else "Đang ở Góc 3 · Bấm [V] sang Góc 1"
 			_style_nut(_btn_cam_quick, "active" if la_fp else "thuong", 11)
 
-	# 2) Đếm ngược & Callout kỹ năng
-	if tt_dua == 1:
+	# 2) Đếm ngược & Callout kỹ năng (ẩn sạch trong chế độ tham quan Chuồng Bò 3D!)
+	var dang_cb_cam := camera != null and camera.has_method("dang_o_chuong_bo") and bool(camera.call("dang_o_chuong_bo"))
+	if tt_dua == 1 and not dang_cb_cam:
 		var dn := float(san_dua.get("dem_nguoc_t"))
 		_lbl_dem_nguoc.visible = true
 		if dn > 0.35:
@@ -4382,6 +4394,14 @@ func _process(dt: float) -> void:
 			_set_lbl_col(_lbl_dem_nguoc, COL_ACCENT)
 	else:
 		_lbl_dem_nguoc.visible = false
+	if _panel_status_left:
+		var show_st := (not _tap_trung) and (not _che_do_2p) and (not dang_cb_cam)
+		if _panel_status_left.visible != show_st:
+			_panel_status_left.visible = show_st
+	if _panel_tele:
+		var show_tl := (not _tap_trung) and (not _che_do_2p) and (not dang_cb_cam) and (not (_la_mobile and _drawer_open))
+		if _panel_tele.visible != show_tl:
+			_panel_tele.visible = show_tl
 
 	if not di_bo and is_instance_valid(doi_ban) and bool(doi_ban.get("nguoi_choi_lai")):
 		if float(doi_ban.get("truot_bua_t")) > 0.0:
@@ -4412,7 +4432,6 @@ func _process(dt: float) -> void:
 
 	# 3) Đồng bộ Đi Bộ vs Đua Bò vs Thăm Chuồng Bò + Tâm ngắm & Keycap ngữ cảnh (tự ẩn ở màn nhỏ <1380px để không đè thanh dưới trái)
 	var tu_lai := is_instance_valid(doi_ban) and bool(doi_ban.get("nguoi_choi_lai"))
-	var dang_cb_cam := camera != null and camera.has_method("dang_o_chuong_bo") and bool(camera.call("dang_o_chuong_bo"))
 	var khoa_that := camera != null and (bool(camera.call("dang_khoa_chuot_that")) if camera.has_method("dang_khoa_chuot_that") else bool(camera.get("khoa_chuot")))
 	if _crosshair and _crosshair.visible and camera != null and camera.has_method("goc_ngang_doc_deg"):
 		var pd: float = float(camera.call("goc_ngang_doc_deg"))
@@ -4538,8 +4557,14 @@ func _process(dt: float) -> void:
 				_style_nut(_btn_tuong_tac, "chinh", 12)
 	else:
 		if dang_cb_cam:
+			# Trên Mobile nút "Dắt bò ra sân" nằm nổi bật ngay trên thanh _box_chuong_bo -> ẩn nút đáy giữa tránh đè trên màn 16:9!
+			_btn_tuong_tac.visible = not _la_mobile
+			if not _la_mobile:
+				_btn_tuong_tac.text = "[F] Xuống Chuồng Bò dắt đôi bò ra sân!"
+				_style_nut(_btn_tuong_tac, "chinh", 12)
+		elif tt_dua == 0 and bool(san_dua.get("vua_dat_bo_len_bua")):
 			_btn_tuong_tac.visible = true
-			_btn_tuong_tac.text = "Chạm để xuống Chuồng Bò dắt đôi bò ra sân!" if _la_mobile else "[F] Xuống Chuồng Bò dắt đôi bò ra sân!"
+			_btn_tuong_tac.text = "★ Chạm KHAI CUỘC ĐUA 2 VÒNG NGAY!" if _la_mobile else "★ [G] Khai cuộc Đua 2 Vòng ngay với đôi bò vừa dắt!"
 			_style_nut(_btn_tuong_tac, "chinh", 12)
 		else:
 			_btn_tuong_tac.visible = false

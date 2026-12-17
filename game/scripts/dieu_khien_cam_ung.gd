@@ -380,18 +380,22 @@ func _dung_cum_nut() -> void:
 		_hb_cc_di_bo.add_child(b_w)
 		_dang_ky_nut_cam_ung(b_w, _panel_cu_chi, false, Callable(), Callable(), cb_w, 6.0)
 
-	# ---- 4) THANH THAM QUAN CHUỒNG BÒ 5 GÓC & KHÓA PHA (CHỈ HIỆN KHI ĐANG THĂM CHUỒNG BÒ!) ----
+	# ---- 4) THANH THAM QUAN CHUỒNG BÒ 5 GÓC + NÚT XUỐNG DẮT BÒ RA SÂN NỔI BẬT (CHỈ HIỆN KHI ĐANG THĂM CHUỒNG BÒ!) ----
 	_box_chuong_bo = HBoxContainer.new()
 	_box_chuong_bo.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	_box_chuong_bo.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_box_chuong_bo.offset_left = -380
+	_box_chuong_bo.offset_left = -540
 	_box_chuong_bo.offset_right = -24
-	_box_chuong_bo.offset_top = -72
-	_box_chuong_bo.offset_bottom = -24
+	_box_chuong_bo.offset_top = -74
+	_box_chuong_bo.offset_bottom = -22
 	_box_chuong_bo.add_theme_constant_override("separation", 8)
 	_box_chuong_bo.visible = false
 	add_child(_box_chuong_bo)
 
+	_box_chuong_bo.add_child(_tao_nut_pill("★ Dắt bò ra sân", func() -> void:
+		if san_dua and san_dua.has_method("bat_dau_dat_bo_chuong"):
+			san_dua.call("bat_dau_dat_bo_chuong")
+	, Color(0.56, 0.34, 0.06, 0.95), Color(1.0, 0.86, 0.36, 0.98)))
 	_box_chuong_bo.add_child(_tao_nut_pill("◀ Góc", func() -> void:
 		if camera and camera.has_method("doi_goc_chuong"):
 			camera.call("doi_goc_chuong", -1)

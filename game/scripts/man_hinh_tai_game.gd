@@ -307,7 +307,7 @@ func _process(dt: float) -> void:
 				_state = 1
 				_pct_tgt = 0.14
 				_lbl_status.text = "Đang tải địa hình 8 Núi & tài nguyên sân đua..."
-				var err := ResourceLoader.load_threaded_request(TARGET_SCENE, "PackedScene", true)
+				var err := ResourceLoader.load_threaded_request(TARGET_SCENE, "PackedScene", false)
 				if err != OK:
 					get_tree().change_scene_to_file(TARGET_SCENE)
 		1:

@@ -105,28 +105,39 @@ void fragment() {
 	vec3 alb = mix(s_alb, s_alb * vec3(1.05, 0.94, 0.91), flush_k * 0.18);
 
 	float wr_k = wr_m * clamp(bieu_cam_cang, 0.0, 1.10);
-	float ao = clamp(COLOR.r * (1.0 - wr_k * 0.16), 0.36, 1.0);
+	float ao = clamp(COLOR.r * (1.0 - wr_k * 0.14), 0.38, 1.0);
 	vec2 wr_grad = vec2(dFdx(wr_m), dFdy(wr_m)) * clamp(bieu_cam_cang, 0.0, 1.05) * 4.2;
-	nor_map.xy = clamp(nor_map.xy + clamp(wr_grad, vec2(-0.045), vec2(0.045)), vec2(0.08), vec2(0.92));
-	float nor_depth = 0.68 + 0.12 * wr_k;
+	// Vi cấu trúc lỗ chân lông & vân da cận cảnh (<8.5m) -> mặt, cổ, cánh tay, bắp chân thật như da người chứ không trơn như sáp!
+	float cam_d = -VERTEX.z;
+	float pore_w = smoothstep(8.5, 2.2, cam_d) * (1.0 - smoothstep(0.42, 0.30, base_rough));
+	vec2 pore_off = vec2(0.0);
+	if (pore_w > 0.01) {
+		float p1 = noise3(rest_p * 118.0) - 0.5;
+		float p2 = noise3(rest_p * 215.0 + vec3(3.1, 1.7, 5.4)) - 0.5;
+		pore_off = vec2(p1 * 0.65 + p2 * 0.35, (p2 - p1) * 0.55) * (0.026 * pore_w);
+	}
+	nor_map.xy = clamp(nor_map.xy + clamp(wr_grad, vec2(-0.045), vec2(0.045)) + pore_off, vec2(0.08), vec2(0.92));
+	float nor_depth = 0.72 + 0.12 * wr_k;
 
 	float is_nail = smoothstep(0.42, 0.30, base_rough);
-	float effort_sweat = smoothstep(0.46, 0.92, clamp(sac_mat_do, 0.0, 1.05));
+	float effort_sweat = smoothstep(0.42, 0.92, clamp(sac_mat_do, 0.0, 1.05));
 	float sweat_n = 0.0;
 	float sweat_beads = 0.0;
 	if (effort_sweat > 0.001) {
-		sweat_n = smoothstep(0.48, 0.82, fbm3(rest_p * 11.0)) * effort_sweat;
+		sweat_n = smoothstep(0.46, 0.80, fbm3(rest_p * 11.0)) * effort_sweat;
 		if (flush_m > 0.001) {
-			sweat_beads = smoothstep(0.80, 0.92, noise3(rest_p * 74.0)) * flush_m * effort_sweat;
+			sweat_beads = smoothstep(0.78, 0.92, noise3(rest_p * 74.0)) * flush_m * effort_sweat;
 		}
 	}
-	float rough = clamp(base_rough - sweat_n * 0.06 - sweat_beads * 0.10, mix(0.50, 0.22, is_nail), 0.74);
-	float spec = mix(0.28, 0.56, is_nail);
-	float cc = max(clamp(sweat_n * 0.06 + sweat_beads * 0.14, 0.0, 0.16), is_nail * 0.45);
-	float cc_r = mix(0.38, 0.16, is_nail);
-	float sss = 0.38 + 0.44 * sss_m;
-	vec3 back_col = vec3(0.82, 0.26, 0.12) * (0.14 + 0.52 * sss_m);
-	float rim_a = 0.10;
+	float rough = clamp(base_rough - sweat_n * 0.05 - sweat_beads * 0.08, mix(0.50, 0.22, is_nail), 0.74);
+	float spec = mix(0.32, 0.56, is_nail);
+	// Lớp dầu ẩm sinh học tự nhiên + giọt mồ hôi thật qua Clearcoat 2 thùy (không làm bóng nhựa vùng khuếch tán!)
+	float sebum_cc = 0.10 + 0.08 * flush_m;
+	float cc = max(clamp(sebum_cc + sweat_n * 0.14 + sweat_beads * 0.26, 0.0, 0.44), is_nail * 0.52);
+	float cc_r = mix(mix(0.38, 0.18, clamp(sweat_n * 0.6 + sweat_beads, 0.0, 1.0)), 0.15, is_nail);
+	float sss = 0.38 + 0.46 * sss_m;
+	vec3 back_col = vec3(0.84, 0.28, 0.13) * (0.14 + 0.50 * sss_m);
+	float rim_a = 0.11;
 
 	vec3 mud_rp = vec3(UV.x * 1.28, UV2.x, UV2.y);
 	float m = 0.0;
@@ -170,13 +181,20 @@ void fragment() {
 	}
 
 	ALBEDO = alb;
-	ROUGHNESS = clamp(mix(rough, min(rough, cc_r), cc * 0.52), 0.025, 0.98);
-	SPECULAR = clamp(spec + cc * 0.18, 0.0, 1.0);
+	ROUGHNESS = clamp(rough, 0.06, 0.98);
+	SPECULAR = clamp(spec, 0.0, 1.0);
+	CLEARCOAT = clamp(cc, 0.0, 0.65);
+	CLEARCOAT_ROUGHNESS = clamp(cc_r, 0.12, 0.48);
 	AO = ao;
-	AO_LIGHT_AFFECT = 0.56;
+	AO_LIGHT_AFFECT = 0.44;
+	// Tán xạ dưới da thực (Screen-Space SSS) từ mặt nạ độ dày da_nai_sacmat.png -> tai, mũi, má, bàn tay ấm sắc máu thật!
+	SSS_STRENGTH = clamp((0.36 + 0.54 * sss_m) * (1.0 - m) * (1.0 - is_nail), 0.0, 0.90);
+	SSS_TRANSMITTANCE_COLOR = vec4(0.88, 0.28, 0.14, 1.0);
+	SSS_TRANSMITTANCE_DEPTH = 0.22;
+	SSS_TRANSMITTANCE_BOOST = 0.34;
 	BACKLIGHT = max(back_col, vec3(0.48, 0.16, 0.065) * sss) * (1.0 - m);
 	RIM = rim_a;
-	RIM_TINT = 0.70;
+	RIM_TINT = 0.65;
 	NORMAL_MAP = nor_map;
 	NORMAL_MAP_DEPTH = nor_depth;
 }

@@ -417,7 +417,8 @@ func _ready() -> void:
 	mi.skeleton = NodePath("..")
 	mi.extra_cull_margin = 1.6
 	var mob_bo := OS.has_feature("mobile") or OS.get_name() == "Android" or str(RenderingServer.get_current_rendering_method()) in ["mobile", "gl_compatibility"]
-	mi.lod_bias = 0.40 if mob_bo else 0.55
+	# Giữ lưới khớp chân/cổ/sừng/móng/bắp cơ mịn nét ở cận cảnh PC (chế độ xa tự hạ xuống 0.20!)
+	mi.lod_bias = 0.62 if mob_bo else 0.90
 	if mob_bo:
 		mi.visibility_range_end = 135.0
 		mi.visibility_range_end_margin = 14.0
@@ -544,9 +545,9 @@ func _ready() -> void:
 		_spring_bo.set_end_bone(3, _id["tail4"])
 		_spring_bo.set_center_from(3, SpringBoneSimulator3D.CENTER_FROM_BONE)
 		_spring_bo.set_center_bone(3, _id["pelvis"])
-		_spring_bo.set_stiffness(3, 0.72)
-		_spring_bo.set_drag(3, 0.42)
-		_spring_bo.set_gravity(3, 0.94)
+		_spring_bo.set_stiffness(3, 0.62)
+		_spring_bo.set_drag(3, 0.38)
+		_spring_bo.set_gravity(3, 1.42)
 		# Bán kính từng chuỗi mềm & 5 collider giải phẫu gốc C++ chặn tuyệt đối đuôi xuyên mông/đùi, yếm xuyên ức & tai xuyên sọ!
 		_spring_bo.set_radius(0, 0.014)
 		_spring_bo.set_radius(1, 0.014)
@@ -1317,7 +1318,7 @@ func step_biomechanics(dt: float) -> void:
 		if use_per_hoof_ground:
 			var by := xf_g.origin.y
 			for li_g in 4:
-				leg_floor_y[li_g] = clampf(hoof_ground_y[li_g] - by, -0.26, 0.26)
+				leg_floor_y[li_g] = clampf(hoof_ground_y[li_g] - by, -0.32, 0.32)
 				leg_mud_arr[li_g] = clampf(hoof_mud_depth[li_g], 0.0, 1.0)
 		elif use_ground_y:
 			var flat_dy := clampf(ground_y_world - xf_g.origin.y, -0.18, 0.18)
@@ -1416,7 +1417,7 @@ func step_biomechanics(dt: float) -> void:
 		var th_roll := -(_roll_v - bank_roll_pelvis) * 0.65 - bank_roll_pelvis * 0.12 + sh_roll_walk - _hit_flinch * _hit_side * 0.18
 		skel.set_bone_pose_rotation(
 			_id_thorax,
-			Quaternion(Vector3.RIGHT, -_pitch_v * 0.45 - gather_thorax * (4.6 * _DEG) + _hit_flinch * 0.12 - yoke_load * (1.8 * _DEG) * move_amt)
+			Quaternion(Vector3.RIGHT, -_pitch_v * 0.45 - gather_thorax * (4.6 * _DEG) + breath_sig * (0.85 * _DEG) + _hit_flinch * 0.12 - yoke_load * (1.8 * _DEG) * move_amt)
 			* Quaternion(Vector3.FORWARD, th_roll)
 			* Quaternion(Vector3.UP, thorax_yaw)
 		)
@@ -1873,19 +1874,22 @@ func step_biomechanics(dt: float) -> void:
 			hoof_world_pos[li] = xf_g * (tgt_p + Vector3(0.0, -_fetlock_h, -0.025))
 	_has_last_tgt = true
 
-	# 5) Nâng gốc đuôi + vẫy đuôi đuổi ruồi S-whip khi đứng/đi chậm / hăng tiết khi TRƯỚC ĐUA / trường gió cho SpringBoneSimulator3D!
+	# 5) Nâng gốc đuôi tự nhiên + cong rủ chữ S mềm mại theo trọng lực chùm lông ướt (0 chĩa ngang cứng như que khi phi!) + vẫy đuổi ruồi & trường gió!
 	var swish_tail := (_act_side * (38.0 * _DEG) * sin(act_u * PI * 3.0) * twitch_act_env) if idle_action == ACT_FLANK_TWITCH_SWISH else 0.0
+	var tail_lat_g := clampf(-gia_toc_ngang * 0.038, -0.22, 0.22) * move_amt
 	if _id_tail1 >= 0:
-		var tail_lift := (6.0 * _DEG) * w_walk + (17.0 * _DEG) * w_trot + ((32.0 + 10.0 * surge) * _DEG) * w_gallop \
-				+ ((7.0 * _DEG) * pre_tens if is_pre else 0.0) + (15.0 * _DEG) * twitch_act_env
-		var tail_pitch := -tail_lift - 0.04 - _hit_tail_whip * 0.65
+		var tail_lift := (4.5 * _DEG) * w_walk + (10.5 * _DEG) * w_trot + ((15.5 + 5.5 * surge) * _DEG) * w_gallop \
+				+ ((6.0 * _DEG) * pre_tens if is_pre else 0.0) + (14.0 * _DEG) * twitch_act_env
+		var tail_pitch := -tail_lift - 0.03 - _hit_tail_whip * 0.52
 		var idle_tail := sin(_t * 1.45 + lech_pha * 8.0) * pow(maxf(sin(_t * 0.35 + lech_pha * 3.0), 0.0), 3.0) * 0.24 * (w_idle + 0.7 * w_walk)
 		var pre_tail := sin(_t * (3.6 + 2.4 * pre_tens) + lech_pha * 7.0) * (0.16 + 0.16 * pre_tens) if is_pre else 0.0
-		var move_tail := sin(_t * (2.2 + 2.8 * phi) + lech_pha * 9.0) * (0.12 * w_walk + 0.20 * (w_trot + w_gallop))
-		var tail_sway := _hit_tail_whip * _hit_side * 0.55 + idle_tail + swish_tail + pre_tail + move_tail
+		var move_tail := sin(_t * (2.2 + 2.8 * phi) + lech_pha * 9.0) * (0.12 * w_walk + 0.18 * (w_trot + w_gallop))
+		var tail_sway := _hit_tail_whip * _hit_side * 0.52 + idle_tail + swish_tail + pre_tail + move_tail + tail_lat_g * 0.55
 		skel.set_bone_pose_rotation(_id_tail1, Quaternion(Vector3.RIGHT, tail_pitch) * Quaternion(Vector3.FORWARD, tail_sway))
 	if _id_tail2 >= 0:
-		skel.set_bone_pose_rotation(_id_tail2, Quaternion(Vector3.FORWARD, swish_tail * 0.65))
+		# Khúc giữa đuôi uốn rủ mềm mại xuống theo trọng lượng chùm đuôi ướt & sóng nhún trễ pha nhịp phi!
+		var tail2_droop := (11.5 * _DEG) * (0.28 + 0.72 * w_gallop + 0.35 * w_trot) + sin((pha - 0.34) * TAU) * (6.2 * _DEG) * w_gallop
+		skel.set_bone_pose_rotation(_id_tail2, Quaternion(Vector3.RIGHT, tail2_droop) * Quaternion(Vector3.FORWARD, swish_tail * 0.65 + tail_lat_g))
 	if _spring_bo != null:
 		var wind_w := Vector3.ZERO
 		if in_tree:
@@ -1893,11 +1897,12 @@ func step_biomechanics(dt: float) -> void:
 			var rt_w := xf_g.basis.x
 			var swish := sin(_t * (1.8 + 1.2 * w_walk + 3.6 * phi) + lech_pha * 9.0) * (0.08 * w_idle + 0.12 * w_walk + 0.22 * (w_trot + w_gallop))
 			var act_jingle := sin(act_u * PI * 7.0) * snort_shake_env * 0.95 + _act_side * sin(act_u * PI * 3.0) * twitch_act_env * 1.45
-			var bounce_y := clampf(-_com_vy * 1.25 - _hoof_impact * 0.35, -1.2, 1.1)
-			# Quán tính ly tâm đẩy đuôi/tai/yếm RA NGOÀI cua (+rt_w khi cua trái gia_toc_ngang > 0) + gió khí động thật (0 cộng hưởng yếm!)
-			wind_w = -fwd_w * (v * 0.32 + gia_toc_doc * 0.08) + rt_w * (swish + act_jingle + clampf(gia_toc_ngang * 0.12, -1.2, 1.2)) + Vector3.UP * bounce_y + _hit_spring_impulse
+			var bounce_y := clampf(-_com_vy * 1.20 - _hoof_impact * 0.35, -1.15, 1.05)
+			# Cân bằng lực cản khí động với trọng lượng chùm đuôi ướt (trần 1.55 thay vì 3.04 -> đuôi uốn cong mềm chứ không chĩa ngang đơ!)
+			var aero_back := clampf(v * 0.155 + gia_toc_doc * 0.04, 0.0, 1.55)
+			wind_w = -fwd_w * aero_back + rt_w * (swish + act_jingle + clampf(gia_toc_ngang * 0.12, -1.2, 1.2)) + Vector3.UP * bounce_y + _hit_spring_impulse
 		_spring_bo.set_external_force(wind_w)
-		# Biến điệu độ cứng/cản riêng từng chuỗi mô mềm (20 Hz): tai căng khi đua/cụp, yếm đung đưa nặng khi phi, đuôi quất mềm khi cua/bị đánh!
+		# Biến điệu độ cứng/cản riêng từng chuỗi mô mềm (20 Hz): tai căng khi đua/cụp, yếm đung đưa nặng khi phi, đuôi uốn mềm tự nhiên!
 		_sb_tune_t += dt_c
 		if _sb_tune_t >= 0.05:
 			_sb_tune_t = 0.0
@@ -1910,9 +1915,9 @@ func step_biomechanics(dt: float) -> void:
 			_spring_bo.set_stiffness(2, lerpf(7.8, 6.3, dew_dyn))
 			_spring_bo.set_gravity(2, lerpf(0.52, 0.86, dew_dyn))
 			var tail_whip_dyn := clampf(absf(_hit_tail_whip) * 0.8 + twitch_act_env * 0.7 + absf(gia_toc_ngang) * 0.08, 0.0, 1.0)
-			_spring_bo.set_stiffness(3, lerpf(0.76, 0.46, tail_whip_dyn))
-			_spring_bo.set_drag(3, lerpf(0.45, 0.30, tail_whip_dyn))
-			_spring_bo.set_gravity(3, lerpf(0.92, 0.66, w_gallop))
+			_spring_bo.set_stiffness(3, lerpf(0.60, 0.36, tail_whip_dyn))
+			_spring_bo.set_drag(3, lerpf(0.36, 0.25, tail_whip_dyn))
+			_spring_bo.set_gravity(3, lerpf(1.42, 1.28, w_gallop))
 
 	# 5b) Đồng bộ Hitbox Jolt mông & thân bò ở 15 Hz (kiem_tra_cham_gay dùng capsule giải tích 60 Hz trực tiếp từ xương -> giảm 75% broadphase wake!)
 	_jolt_sync_t += dt_c

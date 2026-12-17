@@ -48,7 +48,7 @@ void fragment() {
 		float skin_mask = clamp(COLOR.a, 0.0, 1.0);
 		if (skin_mask < 0.08) discard;
 		nor_map = texture(tex_nor, UV * 1.35).rgb;
-		nor_depth = 0.48 * skin_mask * not_nostril;
+		nor_depth = 0.62 * skin_mask * not_nostril;
 		float m_var = fbm3(rest_p * 16.0);
 		float coat_luma = dot(mau_long, vec3(0.299, 0.587, 0.114));
 		float is_white_ox = smoothstep(0.52, 0.74, coat_luma);
@@ -58,11 +58,11 @@ void fragment() {
 		float edge_blend = smoothstep(0.08, 0.52, skin_mask);
 		vec3 muz_col = mix(halo_fur, nose_leather, edge_blend);
 		alb = mix(vec3(0.008, 0.006, 0.005), muz_col, smoothstep(0.14, 0.62, not_nostril));
-		rough = clamp(mix(0.66, 0.32 + 0.11 * m_var, edge_blend) * mix(1.4, 1.0, not_nostril), 0.30, 0.86);
-		spec = mix(0.38, 0.44, edge_blend * not_nostril);
-		cc = 0.32 * edge_blend * smoothstep(0.35, 0.78, not_nostril);
-		cc_r = 0.22;
-		sss = 0.22 * skin_mask;
+		rough = clamp(mix(0.66, 0.30 + 0.12 * m_var, edge_blend) * mix(1.4, 1.0, not_nostril), 0.26, 0.86);
+		spec = mix(0.38, 0.50, edge_blend * not_nostril);
+		cc = 0.58 * edge_blend * smoothstep(0.30, 0.78, not_nostril);
+		cc_r = 0.14;
+		sss = 0.26 * skin_mask;
 		mud_scale = 0.08;
 		rim_a = 0.10;
 	} else if (loai == 4) {
@@ -128,10 +128,13 @@ void fragment() {
 	}
 
 	ALBEDO = alb;
-	ROUGHNESS = clamp(mix(rough, min(rough, cc_r), cc * 0.52), 0.025, 0.98);
-	SPECULAR = clamp(spec + cc * 0.18, 0.0, 1.0);
+	ROUGHNESS = clamp(rough, 0.04, 0.98);
+	SPECULAR = clamp(spec, 0.0, 1.0);
+	CLEARCOAT = clamp(cc, 0.0, 0.90);
+	CLEARCOAT_ROUGHNESS = clamp(cc_r, 0.04, 0.50);
 	AO = ao;
-	AO_LIGHT_AFFECT = 0.56;
+	AO_LIGHT_AFFECT = 0.54;
+	SSS_STRENGTH = clamp(sss * 0.85 * (1.0 - m), 0.0, 0.45);
 	BACKLIGHT = vec3(0.48, 0.16, 0.065) * sss * (1.0 - m);
 	RIM = rim_a;
 	RIM_TINT = 0.70;

@@ -96,6 +96,11 @@ func khoi_tao(cam: Camera3D, cam_attr: CameraAttributesPractical, d_dan: DoiBo, 
 	_tao_giao_dien_dien_anh()
 
 
+## Cập nhật tham chiếu Chuồng Bò sau khi BanDoBayNui dựng xong theo khung hình (progressive load trên APK/PC!).
+func dat_chuong(chuong: ChuongBo) -> void:
+	_chuong = chuong
+
+
 func _tao_den_va_hoi_mui() -> void:
 	# Đèn fill portrait trung tính dịu nhẹ tạo catchlight trong mắt (không ám cam đỏ lên da mặt!)
 	_portrait_light = OmniLight3D.new()
@@ -492,12 +497,12 @@ func _chay_intro_tran_dau(dt: float) -> void:
 				_am_thanh.phat_trong(true)
 		_chuong.ap_dung_pha(2.0 + u, dt)
 		var tam := _chuong.diem_tam_doi_bo_world()
-		# Góc máy ngang-chếch phải thu trọn toàn bộ đoàn: Nài bước trước -> dây mũi căng -> đôi bò đeo ách -> cán gỗ -> cái bừa!
-		var p_a := _chuong.to_global(Vector3(5.4, 1.68, 9.8 + u * 5.2))
-		var p_b := _chuong.to_global(Vector3(4.8, 1.56, 12.2 + u * 5.4))
+		# Góc máy ngang-chếch phải lướt mượt theo đoàn dắt bò ra tận cửa bờ đê hướng vào sân đua!
+		var p_a := _chuong.to_global(Vector3(5.6, 1.72, 9.6 + u * 6.8))
+		var p_b := _chuong.to_global(Vector3(4.9, 1.58, 12.4 + u * 7.2))
 		_cam.global_position = p_a.lerp(p_b, _smooth(u))
-		_cam.fov = lerpf(42.0, 39.0, _smooth(u))
-		_cam.look_at(tam.lerp(_chuong.diem_nai_dat_world(), 0.20) + Vector3(0.0, -0.14, 0.0), Vector3.UP)
+		_cam.fov = lerpf(43.0, 39.0, _smooth(u))
+		_cam.look_at(tam.lerp(_chuong.diem_nai_dat_world(), 0.24) + Vector3(0.0, -0.10, 0.0), Vector3.UP)
 		return
 
 	if t_san < 2.3:

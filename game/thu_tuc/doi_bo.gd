@@ -372,6 +372,11 @@ var _len_uarm := 0.246
 var _len_farm := 0.254
 var _rein_hand_cur := Vector3(-0.22, 1.04, -0.34)
 var _whip_hand_cur := Vector3(0.32, 1.02, -0.18)
+var _whip_aim_cur := Vector3(0.12, 0.56, -0.82)
+var _whip_pole_cur := Vector3(0.767085, -0.491721, 0.413046)
+var _whip_lock_cur := 0.0
+var _whip_roll_cur := 0.0
+var _whip_roll_init := false
 
 # Cache ID xương, rest origin, nghịch đảo Basis rest IK & blend shape IDs (0 cấp phát / 0 hash Dictionary ở 60 Hz!)
 var _nid_hips := -1
@@ -963,7 +968,8 @@ func _tao_nai_co_xuong() -> void:
 		nai.skeleton = NodePath("..")
 		nai.extra_cull_margin = 1.2
 		var mob_lb := OS.has_feature("mobile") or OS.get_name() == "Android" or str(RenderingServer.get_current_rendering_method()) in ["mobile", "gl_compatibility"]
-		nai.lod_bias = 0.36 if mob_lb else 0.55
+		# Giữ lưới mịn quanh khớp mặt/tay/vai/khuỷu/gối/khăn rằn cho nài bò cận cảnh PC (đội xa tự hạ xuống 0.18!)
+		nai.lod_bias = 0.62 if mob_lb else 0.90
 		if mob_lb:
 			nai.visibility_range_end = 128.0
 			nai.visibility_range_end_margin = 14.0
@@ -2358,7 +2364,7 @@ func _giai_ik_tay_trai(sh_pos: Vector3, q_par: Quaternion, target_hand: Vector3,
 
 
 ## Bộ giải Analytic 2-Bone IK tay phải cầm xà-lul + nâng cực khuỷu động khi đâm (overhand thrust -> 0° lệch ngắm, cổ tay <= 35° không gãy gập!):
-func _giai_ik_tay_phai(sh_pos: Vector3, q_par: Quaternion, target_hand: Vector3, aim_dir_nai: Vector3, strike_lift := 0.0, custom_pole := Vector3.ZERO, lock_grip_angle := false) -> void:
+func _giai_ik_tay_phai(sh_pos: Vector3, q_par: Quaternion, target_hand: Vector3, aim_dir_nai: Vector3, strike_lift := 0.0, custom_pole := Vector3.ZERO, lock_grip_k := 0.0, sdt := 0.0) -> void:
 	var id_u := _nid_u_R
 	var id_f := _nid_f_R
 	var id_h := _nid_h_R
@@ -2402,19 +2408,27 @@ func _giai_ik_tay_phai(sh_pos: Vector3, q_par: Quaternion, target_hand: Vector3,
 	var aim_n := aim_dir_nai.normalized() if aim_dir_nai.length_squared() > 1e-6 else Vector3(0.0, 0.2, -0.98).normalized()
 	var grip_ax := _grip_axis_R.normalized()
 	var f_axis := (T - E).normalized()
-	if lock_grip_angle:
+	if lock_grip_k > 0.002:
 		var a_perp_k := aim_n - f_axis * aim_n.dot(f_axis)
 		if a_perp_k.length_squared() > 1e-4:
-			aim_n = (f_axis * 0.309 + a_perp_k.normalized() * 0.951).normalized()
+			var cone_aim := (f_axis * 0.309 + a_perp_k.normalized() * 0.951).normalized()
+			aim_n = aim_n.lerp(cone_aim, clampf(lock_grip_k, 0.0, 1.0)).normalized()
 	var g0 := q_f_world * grip_ax
 	var g_perp := g0 - f_axis * g0.dot(f_axis)
 	var a_perp := aim_n - f_axis * aim_n.dot(f_axis)
-	var roll_ang := 0.0
+	var raw_roll := 0.0
 	if g_perp.length_squared() > 1e-4 and a_perp.length_squared() > 1e-4:
 		var gn := g_perp.normalized()
 		var an := a_perp.normalized()
-		# Biên xoay sấp/ngửa cẳng tay người ±102° chia 30% khuỷu (30°) + 70% forearm_twist_R (72°) -> ngắm chuẩn cả 2 bò, 0 bẹp khuỷu!
-		roll_ang = clampf(atan2(f_axis.dot(gn.cross(an)), gn.dot(an)), -1.7802358, 1.7802358)
+		# Biên xoay sấp/ngửa cẳng tay người ±102° chia 30% khuỷu + 70% forearm_twist_R (lọc liên tục chống nhảy cực khi chuyển cử chỉ -> đâm!)
+		raw_roll = clampf(atan2(f_axis.dot(gn.cross(an)), gn.dot(an)), -1.7802358, 1.7802358)
+	if not _whip_roll_init or sdt <= 0.0:
+		_whip_roll_cur = raw_roll
+		_whip_roll_init = true
+	else:
+		var r_rate := 28.0 if _strike_active else 18.0
+		_whip_roll_cur = clampf(lerpf(_whip_roll_cur, raw_roll, 1.0 - exp(-sdt * r_rate)), -1.7802358, 1.7802358)
+	var roll_ang := _whip_roll_cur
 	var id_twR := _nid_tw_R
 	if id_twR >= 0:
 		var q_f_el := Quaternion(f_axis, roll_ang * 0.30) * q_f_world
@@ -2752,9 +2766,10 @@ func _cap_nhat_tu_the_nai(dt: float) -> void:
 	var strike_yaw_tgt := (0.34 if _strike_ox == 0 else 0.16) * strike_fwd - 0.18 * strike_wind
 	var strike_roll_bias := (-0.10 if _strike_ox == 0 else 0.06) * strike_fwd
 
-	# Dáng nài bò Bảy Núi thật: chúi người về trước (-X) khi phi, chồm mạnh -24° khi thúc gậy, NGẢ LƯNG +19° khi ghìm dây cương phanh, hạ thấp khí động khi núp gió!
+	# Dáng nài bò Bảy Núi thật: chúi người về trước (-X) khi phi, nén sẵn sàng 3-2-1 xuất phát, chồm mạnh -24° khi thúc gậy, NGẢ LƯNG +19° khi ghìm phanh, hạ thấp khí động khi núp gió!
 	var brake_pitch := _brake_cur * 0.38
-	var idle_upright := idle_k * 0.10
+	var start_coil := cang_thang_xuat_phat if cho_xuat_phat else 0.0
+	var idle_upright := idle_k * (0.10 - 0.11 * start_coil)
 	var tgt_lean_pitch := clampf(
 		-0.12 - 0.095 * spd_f + idle_upright + brake_pitch + gia_toc_doc * 0.028 - _bua_pitch * 0.65
 		+ strike_pitch_bias + rcc_pitch - 0.14 * _nup_gio_blend - _ox_surge * 0.028 - _jolt_shock * 0.045 - maxf(_rut_stumble, 0.0) * 0.055 - _rein_tug_sp * 0.025,
@@ -2765,7 +2780,7 @@ func _cap_nhat_tu_the_nai(dt: float) -> void:
 		-0.44, 0.44
 	)
 	var tgt_crouch := clampf(
-		0.165 - 0.045 * idle_k + 0.042 * spd_f + _brake_cur * 0.055 + bal_stress * 0.045
+		0.165 - 0.045 * idle_k + 0.055 * start_coil + 0.042 * spd_f + _brake_cur * 0.055 + bal_stress * 0.045
 		+ clampf(_bua_heave * 2.3 + _bua_heave_v * 0.24, -0.05, 0.115) + absf(bua_slip_angle) * 0.22
 		+ 0.055 * strike_fwd + 0.092 * _nup_gio_blend + rcc_crouch + maxf(_jolt_shock, 0.0) * 0.042 + maxf(_rut_stumble, 0.0) * 0.036 + _ox_surge * 0.012,
 		0.08, 0.35
@@ -2832,9 +2847,9 @@ func _cap_nhat_tu_the_nai(dt: float) -> void:
 			-_lean_roll * 0.25 + _bal_wobble * 0.12
 		)))
 
-	# Ổn định ánh nhìn tiền đình lò xo bậc 2 + dự đoán góc cua & liếc đối thủ kề bên!
-	var tgt_hp := clampf(-0.06 - _lean_pitch * 0.48 - _bua_heave_v * 0.20 + gia_toc_doc * 0.015 + _jolt_shock * 0.05, -0.34, 0.26)
-	var tgt_hr := clampf(_lean_roll * 0.58 + gia_toc_ngang * 0.012 - _bal_wobble * 0.20, -0.36, 0.36)
+	# Ổn định ánh nhìn tiền đình lò xo bậc 2 (~76% bù nghiêng ngang/dọc giữ tầm mắt khóa đường đua!) + dự đoán góc cua & liếc đối thủ kề bên!
+	var tgt_hp := clampf(-0.05 - _lean_pitch * 0.72 - _bua_heave_v * 0.18 + gia_toc_doc * 0.014 + _jolt_shock * 0.04, -0.40, 0.34)
+	var tgt_hr := clampf(_lean_roll * 0.76 + gia_toc_ngang * 0.010 - _bal_wobble * 0.22, -0.40, 0.40)
 	var sp_hp := _spring(_head_pitch, _head_pitch_v, tgt_hp, 14.5, 0.68, dt)
 	_head_pitch = sp_hp.x; _head_pitch_v = sp_hp.y
 	var sp_hr := _spring(_head_roll, _head_roll_v, tgt_hr, 13.5, 0.66, dt)
@@ -2908,11 +2923,11 @@ func _cap_nhat_tu_the_nai(dt: float) -> void:
 	var bal_arm_up := bal_stress * 0.07 + _brake_cur * 0.05 + rut_flare * 0.55
 	var idle_tap := sin(_t * 3.2 + s0) * 0.022 * idle_k
 	var rest_hand_R := shR_pos + Vector3(0.18 + bal_arm_out - 0.04 * _nup_gio_blend, -0.24 + bal_arm_up - 0.06 * _nup_gio_blend + breath * 0.40 + idle_tap, -0.22 + _brake_cur * 0.06 + 0.05 * _nup_gio_blend)
-	var rest_aim_R := Vector3(0.12 + bal_stress * 0.22, 0.56 - 0.28 * _nup_gio_blend + _brake_cur * 0.14 + idle_tap * 2.0, -0.82 - 0.12 * _nup_gio_blend).normalized()
+	var rest_aim_R := Vector3(0.10 + bal_arm_out * 0.25, 0.58 + bal_arm_out * 0.58 - 0.28 * _nup_gio_blend + _brake_cur * 0.14 + idle_tap * 2.0, -0.80 + bal_arm_out * 0.45 - 0.12 * _nup_gio_blend).normalized()
 	var tgt_hand_R := rest_hand_R
 	var aim_dir_R := rest_aim_R
-	var custom_pole_R := Vector3.ZERO
-	var lock_grip_R := false
+	var custom_pole_R := _POLE_ARM_R
+	var lock_grip_k := 0.0
 
 	var strike_lift := 0.0
 	if _strike_active and bo.size() == 2 and is_inside_tree():
@@ -2977,14 +2992,33 @@ func _cap_nhat_tu_the_nai(dt: float) -> void:
 		tgt_hand_R = rest_hand_R.lerp(cc_hand, rcc_env)
 		aim_dir_R = rest_aim_R.slerp(cc_aim, rcc_env).normalized()
 		custom_pole_R = _POLE_ARM_R.lerp(cc_pole, rcc_env).normalized()
-		lock_grip_R = rcc_env > 0.25
+		lock_grip_k = smoothstep(0.0, 0.35, rcc_env)
 
 	var offR := tgt_hand_R - shR_pos
 	var distR := clampf(offR.length(), absf(_len_uarm - _len_farm) + 0.14, max_reach_R)
 	tgt_hand_R = shR_pos + offR.normalized() * distR
-	var hand_rate := 36.0 if _strike_active else (18.0 if rcc_id > 0 else 14.0)
-	_whip_hand_cur = tgt_hand_R if dt <= 0.0 else _whip_hand_cur.lerp(tgt_hand_R, 1.0 - exp(-sdt * hand_rate))
-	_giai_ik_tay_phai(shR_pos, q_shR_par, _whip_hand_cur, aim_dir_R, strike_lift, custom_pole_R, lock_grip_R)
+	var strike_pole := _POLE_ARM_R.lerp(Vector3(0.78, -0.46, 0.42).normalized(), clampf(strike_lift, 0.0, 1.0)).normalized()
+	var pole_tgt_R := strike_pole if _strike_active else custom_pole_R
+	var hand_rate := 24.0 if _strike_active else (18.0 if rcc_id > 0 else 14.0)
+	var aim_rate := 26.0 if _strike_active else 16.0
+	if dt <= 0.0:
+		_whip_hand_cur = tgt_hand_R
+		_whip_aim_cur = aim_dir_R.normalized()
+		_whip_pole_cur = pole_tgt_R
+		_whip_lock_cur = lock_grip_k
+	else:
+		var kh_r := 1.0 - exp(-sdt * hand_rate)
+		var ka_r := 1.0 - exp(-sdt * aim_rate)
+		var next_hR := _whip_hand_cur.lerp(tgt_hand_R, kh_r)
+		var d_hR := next_hR - _whip_hand_cur
+		var max_dhR := 0.072 * (sdt / (1.0 / 60.0))
+		if d_hR.length() > max_dhR:
+			next_hR = _whip_hand_cur + d_hR.normalized() * max_dhR
+		_whip_hand_cur = next_hR
+		_whip_aim_cur = _whip_aim_cur.lerp(aim_dir_R, ka_r).normalized()
+		_whip_pole_cur = _whip_pole_cur.lerp(pole_tgt_R, ka_r).normalized()
+		_whip_lock_cur = lerpf(_whip_lock_cur, lock_grip_k, ka_r)
+	_giai_ik_tay_phai(shR_pos, q_shR_par, _whip_hand_cur, _whip_aim_cur, strike_lift, _whip_pole_cur, _whip_lock_cur, sdt)
 
 	# 6) KHĂN RẰN 12 XƯƠNG CHẠY SPRINGBONESIMULATOR3D C++ GỐC (GIÓ KHÍ ĐỘNG 3D + LỰC LY TÂM + VA CHẠM NGỰC/CỔ!)
 	if _spring_khan != null:
@@ -3092,7 +3126,7 @@ func _cap_nhat_bieu_cam_va_sac_mat(dt: float, spd_f: float) -> void:
 	if doi_thu and is_instance_valid(doi_thu):
 		close_duel = clampf(1.0 - absf(khoang_cach_den(doi_thu)) / 14.0, 0.0, 1.0)
 
-	var tgt_brow := clampf(0.34 + 0.30 * spd_f + 0.30 * close_duel + 0.24 * lat_effort, 0.12, 0.92)
+	var tgt_brow := clampf(0.34 + 0.30 * spd_f + 0.30 * close_duel + 0.24 * lat_effort + (0.34 * cang_thang_xuat_phat if cho_xuat_phat else 0.0), 0.12, 0.92)
 	var tgt_shout := clampf(thuc_xung * 0.94 + maxf(_whip_anim - 0.38, 0.0) * 0.82, 0.0, 0.95)
 	var tgt_grit := clampf(lat_effort * 0.65 + maxf(gia_toc_doc, 0.0) * 0.18 + fatigue * 0.40 + _wince_imp * 0.55 + _brake_cur * 0.48, 0.0, 0.94) * (1.0 - tgt_shout * 0.58)
 	var tgt_squint := clampf((spd_f - 0.45) * 0.65 + clampf(do_sau_nuoc_hien_tai * 5.5, 0.0, 0.42) + _wince_imp * 0.65, 0.0, 0.86)
@@ -3169,6 +3203,12 @@ func _cap_nhat_bieu_cam_va_sac_mat(dt: float, spd_f: float) -> void:
 			var sp_e := _spring(_expr_cur[i], _expr_vel[i], _expr_tgts[i], _BS_OMEGAS[i], _BS_ZETAS[i], sdt)
 			_expr_cur[i] = clampf(sp_e.x, 0.0, 1.05)
 			_expr_vel[i] = sp_e.y
+	# Khóa đối kháng đầu ra sau bước lò xo -> đảm bảo tổng cơ miệng thực hiển thị KHÔNG BAO GIỜ vượt 1.05 khi hô đột ngột!
+	var cur_msum := _expr_cur[3] + _expr_cur[4] + _expr_cur[6] + _expr_cur[7] * 0.40
+	if cur_msum > 1.05:
+		var cm_sc := 1.05 / cur_msum
+		_expr_cur[3] *= cm_sc; _expr_cur[4] *= cm_sc; _expr_cur[6] *= cm_sc; _expr_cur[7] *= cm_sc
+	for i in 8:
 		var bidx: int = _bs_ids[i]
 		if bidx >= 0 and not an_dau_fp and absf(_expr_cur[i] - _bs_last[i]) > 0.004:
 			_bs_last[i] = _expr_cur[i]
@@ -4354,14 +4394,13 @@ func dat_che_do_xa(xa: bool) -> void:
 		for vp_fx in [_vfx_bo_bun, _vfx_bo_nuoc, _vfx_bua_bun, _vfx_bua_nuoc, _vfx_bua_suong]:
 			if is_instance_valid(vp_fx):
 				vp_fx.emitting = false
-	var mob_lb := OS.has_feature("mobile") or OS.get_name() == "Android" or str(RenderingServer.get_current_rendering_method()) in ["mobile", "gl_compatibility"]
 	if is_instance_valid(nai):
-		nai.lod_bias = (0.18 if xa else (0.36 if mob_lb else 0.55))
+		nai.lod_bias = (0.18 if xa else (0.62 if _la_mobile else 0.78))
 	for b_ox in bo:
 		if is_instance_valid(b_ox):
 			var bmi: MeshInstance3D = b_ox.get("mi")
 			if is_instance_valid(bmi):
-				bmi.lod_bias = (0.20 if xa else (0.40 if mob_lb else 0.55))
+				bmi.lod_bias = (0.20 if xa else (0.62 if _la_mobile else 0.78))
 
 
 func _physics_process(dt: float) -> void:

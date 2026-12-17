@@ -165,7 +165,8 @@ void fragment() {
 		float ang = atan(d.y, d.x);
 		float iris_fib = 0.80 + 0.36 * sin(ang * 28.0 + r * 32.0) * (0.6 + 0.4 * cos(ang * 11.0));
 		float limbal = smoothstep(0.27, 0.37, r);
-		vec3 iris_col = mix(vec3(0.145, 0.068, 0.022) * iris_fib, vec3(0.028, 0.015, 0.008), limbal * 0.82);
+		float ox_caustic = smoothstep(0.18, -0.32, obj_nor.y);
+		vec3 iris_col = mix(vec3(0.145, 0.068, 0.022) * iris_fib + vec3(0.11, 0.055, 0.018) * ox_caustic, vec3(0.028, 0.015, 0.008), limbal * 0.82);
 		float is_iris = 1.0 - smoothstep(0.34, 0.41, r);
 		vec3 sclera = vec3(0.36, 0.30, 0.24) * (1.0 - smoothstep(0.36, 0.56, r) * 0.55);
 		alb = mix(sclera, mix(iris_col, vec3(0.005, 0.004, 0.004), pupil), is_iris);
@@ -263,7 +264,8 @@ void fragment() {
 		float om_c = max(1.0 - ndv, 0.0);
 		float cotton_fuzz = ((om_c > 1e-4) ? pow(om_c, 3.1) : 0.0) * (1.0 - sweat_c * 0.75);
 		vec3 base_cotton = mau_long * 0.90 * (0.85 + 0.24 * arm.r + knit_weave * 0.045);
-		alb = base_cotton * (1.0 - sweat_c * 0.36) + vec3(0.095, 0.036, 0.032) * cotton_fuzz;
+		// Sợi tơ cotton mép viền ăn theo màu áo thật (không bị ám đỏ trên áo xanh/nâu/trắng!)
+		alb = base_cotton * (1.0 - sweat_c * 0.36) + (base_cotton * 0.24 + vec3(0.036, 0.034, 0.032)) * cotton_fuzz;
 		rough = clamp(arm.g * 0.95 + 0.04 + knit_weave * 0.05 - sweat_c * 0.22, 0.56, 0.96);
 		spec = mix(0.20, 0.28, sweat_c);
 		rim_a = 0.22;
@@ -299,6 +301,7 @@ void fragment() {
 		nor_depth = 1.02;
 		rough = clamp(0.87 - neck_damp * 0.24 + loom_grain, 0.62, 0.96);
 		spec = 0.24;
+		back_col = alb * 0.26;
 		rim_a = 0.24;
 		mud_scale = 0.28;
 	} else if (loai == 16) {
@@ -427,9 +430,11 @@ void fragment() {
 
 	ALBEDO = alb;
 	EMISSION = emit_col;
-	ROUGHNESS = clamp(mix(rough, min(rough, cc_r), cc * 0.52), 0.025, 0.98);
+	ROUGHNESS = clamp(rough, 0.025, 0.98);
 	METALLIC = metal;
-	SPECULAR = clamp(spec + cc * 0.18, 0.0, 1.0);
+	SPECULAR = clamp(spec, 0.0, 1.0);
+	CLEARCOAT = clamp(cc, 0.0, 1.0);
+	CLEARCOAT_ROUGHNESS = clamp(cc_r, 0.015, 0.55);
 	AO = ao;
 	AO_LIGHT_AFFECT = ao_affect;
 	BACKLIGHT = max(back_col, vec3(0.48, 0.16, 0.065) * sss) * (1.0 - m);

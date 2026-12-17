@@ -78,7 +78,7 @@ func dat_lai_vet_lun() -> void:
 		_fade_rect.visible = false
 	_song_active_t = 0.25
 	if _vp:
-		_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _dong_dau_grid(p_local: Vector2, rad_m: float, add_r: float, add_b := 0.0) -> void:
@@ -202,7 +202,7 @@ func _tao_viewport() -> void:
 	_vp.disable_3d = true
 	_vp.transparent_bg = false
 	_vp.render_target_clear_mode = SubViewport.CLEAR_MODE_NEVER
-	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE if _la_mobile else SubViewport.UPDATE_ALWAYS
+	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(_vp)
 
 	# Lớp trừ chỉ kênh G (sóng nước tan dần ~3.5s, trong khi kênh R rãnh lún & B gờ bùn giữ nguyên suốt lượt đua!)
@@ -418,15 +418,13 @@ func _process(dt: float) -> void:
 	elif _song_active_t > 0.0:
 		_song_active_t = maxf(_song_active_t - dt, 0.0)
 
-	# Tự động ngủ đông SubViewport khi không có dấu mới & sóng nước đã tan hết -> tiết kiệm 100% pass 2D lúc nghỉ!
-	# Trên Mobile dùng UPDATE_ONCE chuẩn nhịp 30Hz (không bao giờ render thừa vào khung lẻ!)
+	# Tự động ngủ đông SubViewport khi không có dấu mới & sóng nước đã tan hết; luôn dùng UPDATE_ONCE theo nhịp physics (60Hz PC / 30Hz Mobile -> không render thừa khi FPS > 60 & sóng tan độc lập tốc độ khung!)
 	var can_ve := (not _canvas.da_ve_nen) or co_dau or _song_active_t > 0.0
 	if _vp:
-		var target_mode := (SubViewport.UPDATE_ONCE if _la_mobile else SubViewport.UPDATE_ALWAYS) if can_ve else SubViewport.UPDATE_DISABLED
-		if _la_mobile and can_ve:
+		if can_ve:
 			_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-		elif _vp.render_target_update_mode != target_mode:
-			_vp.render_target_update_mode = target_mode
+		elif _vp.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if not can_ve:
 		return
 

@@ -90,7 +90,10 @@ void fragment() {
 	ALBEDO = alb * (0.90 + 0.18 * clod_h);
 	ROUGHNESS = rough;
 	SPECULAR = mix(0.36, 0.12, m_dat * (1.0 - wet_foot * 0.68));
+	CLEARCOAT = wet_foot * 0.58;
+	CLEARCOAT_ROUGHNESS = 0.16;
 	NORMAL_MAP = nor_m;
 	NORMAL_MAP_DEPTH = 1.15;
-	AO = mix(0.64, 1.0, smoothstep(-0.1, 0.62, vy)) * (0.86 + 0.22 * clod_h);
+	AO = mix(0.62, 1.0, smoothstep(-0.1, 0.62, vy)) * (0.86 + 0.22 * clod_h);
+	AO_LIGHT_AFFECT = 0.40;
 }

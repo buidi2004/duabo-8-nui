@@ -1228,16 +1228,18 @@ func _trich_mesh_gltf(duong: String, index := 0, la_thuc_vat := true) -> ArrayMe
 					var sm := m.duplicate() as StandardMaterial3D
 					var r_low := sm.resource_name.to_lower()
 					var la_than_go := (sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED) and (r_low.contains("bark") or r_low.contains("trunk") or r_low.contains("wood") or r_low.contains("branch"))
-					sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+					sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if _la_mobile else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 					if la_than_go:
 						sm.cull_mode = BaseMaterial3D.CULL_BACK
 					else:
 						sm.cull_mode = BaseMaterial3D.CULL_DISABLED
 						if sm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:
 							sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-							sm.alpha_scissor_threshold = 0.42
+							sm.alpha_scissor_threshold = 0.48
+						sm.roughness = maxf(sm.roughness, 0.80)
+						sm.metallic_specular = 0.16
 						sm.backlight_enabled = true
-						sm.backlight = Color(0.20, 0.25, 0.09)
+						sm.backlight = Color(0.24, 0.29, 0.10)
 						sm.albedo_color = sm.albedo_color * Color(0.82, 0.86, 0.66)
 					out.surface_set_material(si, sm)
 				elif la_do_kin and (m as StandardMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and ((m as StandardMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED or _la_mobile):

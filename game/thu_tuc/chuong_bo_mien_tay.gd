@@ -100,11 +100,20 @@ var _rope_sag_v := 0.0
 var _rope_sway := 0.0
 var _rope_sway_v := 0.0
 var _cb_char_mis: Array[MeshInstance3D] = []
+var _cb_human_mis: Array[MeshInstance3D] = []
+var _cb_hero_ox_mis: Array[MeshInstance3D] = []
 var _cb_xe_mis: Array[MeshInstance3D] = []
 var _chuong_mi: MeshInstance3D = null
 var _chuong_bong: MeshInstance3D = null
 var _den_hien: OmniLight3D = null
 var _rest_bulls: Array[Node3D] = []
+var _nai_hand_L_id := -1
+var _pt_hand_L_id := -1
+var _pt_hand_R_id := -1
+var _nai_prev_rots: Array[Quaternion] = []
+var _nai_prev_hips := Vector3.ZERO
+var _pt_prev_rots: Array[Quaternion] = []
+var _pt_prev_hips := Vector3.ZERO
 var _la_mobile := false
 
 
@@ -217,6 +226,7 @@ func _tao_kien_truc_va_dao_cu() -> void:
 	var bua_sp := MultiMeshInstance3D.new()
 	bua_sp.name = "BuaDuPhong"
 	bua_sp.multimesh = mm_bua
+	bua_sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bua_sp.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	add_child(bua_sp)
 
@@ -298,9 +308,9 @@ func _tao_kien_truc_va_dao_cu() -> void:
 		var gn := _tao_con_ga(bool(gd[4]), gd[5])
 		for ch in gn.get_children():
 			if ch is GeometryInstance3D:
-				# Đàn gà ~1.2k tris tổng -> bật bóng tiếp đất thật cho thân gà, ẩn ở >58m (nhỏ hơn 2px!) để giảm DC khi đua!
-				ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if ch.name == "BongTiepDatGa" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-				ch.visibility_range_end = 58.0
+				# Đàn gà đã có bóng tiếp đất BongTiepDatGa mềm -> bỏ directional shadow draw thừa (giảm 10 shadow draws ở chuồng!)
+				ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				ch.visibility_range_end = 52.0
 				ch.visibility_range_end_margin = 8.0
 		add_child(gn)
 		_ga_nodes.append(gn)
@@ -332,9 +342,14 @@ func _tao_kien_truc_va_dao_cu() -> void:
 	add_child(_can_bua)
 
 	_mat_day = StandardMaterial3D.new()
-	_mat_day.albedo_color = Color(0.84, 0.74, 0.48)
-	_mat_day.roughness = 0.88
-	_mat_day.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mat_day.albedo_color = Color(0.92, 0.85, 0.70)
+	_mat_day.albedo_texture = load("res://assets/bo/tex/bo_day_alb.png")
+	_mat_day.normal_enabled = true
+	_mat_day.normal_texture = load("res://assets/bo/tex/bo_day_nor.png")
+	_mat_day.normal_scale = 1.15
+	_mat_day.roughness = 0.90
+	_mat_day.metallic_specular = 0.18
+	_mat_day.cull_mode = BaseMaterial3D.CULL_BACK
 	_day_mesh = ImmediateMesh.new()
 	_day_mi = MeshInstance3D.new()
 	_day_mi.mesh = _day_mesh
@@ -422,8 +437,11 @@ func _tao_bo_va_nguoi() -> void:
 		if bmi != null:
 			bmi.set_instance_shader_parameter("do_bun", mv)
 			var is_hero_ox := (b_clean == _bo_L or b_clean == _bo_R)
-			bmi.lod_bias = (0.38 if is_hero_ox else 0.24) if _la_mobile else 0.48
-			if not is_hero_ox:
+			# Giữ lưới mịn sắc nét quanh khớp chân/vai/móng cho đôi bò chính ở gần, giữ nhẹ cho 4 con bò nền để Chuồng Bò đạt >75 FPS PC!
+			bmi.lod_bias = (0.72 if is_hero_ox else 0.36) if _la_mobile else (0.85 if is_hero_ox else 0.38)
+			if is_hero_ox:
+				_cb_hero_ox_mis.append(bmi)
+			else:
 				bmi.visibility_range_end = 50.0 if _la_mobile else 115.0
 				bmi.visibility_range_end_margin = 6.0 if _la_mobile else 10.0
 				_cb_char_mis.append(bmi)
@@ -506,10 +524,10 @@ func _tao_nguoi_36_xuong(mau_ao: Color) -> Array:
 	sk.add_child(mi)
 	mi.skeleton = NodePath("..")
 	mi.extra_cull_margin = 1.2
-	mi.lod_bias = 0.24 if _la_mobile else 0.48
+	mi.lod_bias = 0.58 if _la_mobile else 0.64
 	mi.visibility_range_end = 50.0 if _la_mobile else 115.0
 	mi.visibility_range_end_margin = 6.0 if _la_mobile else 10.0
-	_cb_char_mis.append(mi)
+	_cb_human_mis.append(mi)
 	var m_bong := DoiBo.lay_mesh_bong_nai_chung()
 	if m_bong != null and m_bong.get_surface_count() > 0:
 		var mi_b := MeshInstance3D.new()
@@ -535,10 +553,18 @@ func dat_che_do_nhe(nhe: bool) -> void:
 	if che_do_nhe == nhe:
 		return
 	che_do_nhe = nhe
-	var target_lb := (0.16 if nhe else 0.24) if _la_mobile else (0.25 if nhe else 0.48)
+	var rest_ox_lb := (0.18 if nhe else 0.36) if _la_mobile else (0.20 if nhe else 0.38)
 	for cmi in _cb_char_mis:
 		if is_instance_valid(cmi):
-			cmi.lod_bias = target_lb
+			cmi.lod_bias = rest_ox_lb
+	var human_lb := (0.16 if nhe else 0.58) if _la_mobile else (0.22 if nhe else 0.82)
+	for hmi in _cb_human_mis:
+		if is_instance_valid(hmi):
+			hmi.lod_bias = human_lb
+	var hero_ox_lb := (0.20 if nhe else 0.72) if _la_mobile else (0.26 if nhe else 0.90)
+	for omi in _cb_hero_ox_mis:
+		if is_instance_valid(omi):
+			omi.lod_bias = hero_ox_lb
 	for gn in _ga_nodes:
 		if is_instance_valid(gn):
 			(gn as Node3D).visible = not nhe
@@ -586,6 +612,7 @@ func _process(dt: float) -> void:
 		_ong_hai.position.y = _y_dat_local(_ong_hai.position.x, _ong_hai.position.z)
 		if (_idle_tick & 1) == 0:
 			_tu_the_chu_bo_tiep_tra(_ong_hai_skel, _t)
+			_cap_nhat_sinh_khi_nguoi(_ong_hai_skel, _cb_human_mis[2] if _cb_human_mis.size() >= 3 else null, _t, 2.7, sin(_t * 0.9) * 0.14, 0.32)
 
 	# Đàn gà ta đi vòng mổ thóc sống động trên sân đất!
 	for gi in _ga_nodes.size():
@@ -853,6 +880,7 @@ func _cap_nhat_vat_ly_dat_bo(dt: float) -> void:
 			Vector3(-0.158, 0.0,  0.635), Vector3(0.158, 0.0,  0.635),
 		]
 		var y_avg_4 := 0.0
+		var y_min_4 := 1e9
 		for hi in 4:
 			var hw: Vector3 = p_ox_xz + bas_level * (hr_pts[hi] as Vector3)
 			# Khi móng đang ghim trụ (stance > 0.5), lấy đúng cao độ địa hình ngay dưới vị trí đặt móng thật (khử 100% sai số dốc khi sải bước!)
@@ -865,7 +893,10 @@ func _cap_nhat_vat_ly_dat_bo(dt: float) -> void:
 			h_y[hi] = gy_h
 			h_m[hi] = hut_bun
 			y_avg_4 += gy_h
-		var y_ox := y_avg_4 * 0.25
+			if gy_h < y_min_4:
+				y_min_4 = gy_h
+		# Trên dốc bờ đê: hạ nhẹ trọng tâm theo móng thấp nhất (chân trên dễ gập gối, chân dưới không bao giờ căng hụt tầm IK!)
+		var y_ox := minf(y_avg_4 * 0.25, y_min_4 + 0.11)
 		b.global_transform = Transform3D(bas_level, Vector3(p_ox_xz.x, y_ox, p_ox_xz.z))
 
 		# Tốc độ vi sai theo bán kính cua (bò trong cua bước ngắn hơn, bò ngoài cua bước dài hơn!)
@@ -1205,7 +1236,7 @@ func ap_dung_pha(pha: float, dt: float) -> void:
 		# ---- PHA 2: NÀI BÒ BƯỚC ĐI PHÍA TRƯỚC KÉO DÂY MŨI DẮT ĐÔI BÒ ĐEO ÁCH KÉO BỪA RA SÂN ĐUA! ----
 		var u := pha_hien_tai - 2.0
 		var u_walk := clampf(u * 0.88 + _smooth(u) * 0.12, 0.0, 1.0)
-		ox_z = lerpf(OX_STAGE_Z, 12.6, u_walk)
+		ox_z = lerpf(OX_STAGE_Z, 14.6, u_walk)
 		# Gia tốc khởi hành mượt từ đứng yên -> bước đều có trọng lượng thật (không giật tốc đột ngột ở u=0!)
 		ox_spd = lerpf(0.45, 1.82, _smooth(clampf(u / 0.18, 0.0, 1.0)))
 		ach_drop = 1.0
@@ -1226,42 +1257,76 @@ func ap_dung_pha(pha: float, dt: float) -> void:
 		_tu_the_vay_tay(_phu_ta_skel, _t)
 		_gay_xa_lul.visible = true
 
-	# Cập nhật vị trí, độ nghiêng dốc đất 4 góc & bước đi sinh cơ học thật của đôi bò đua bám khít địa hình!
+	# Lọc Quaternion SLERP mượt toàn bộ 36 khớp xương Nài & Phụ tá khi chuyển giữa Pha 0 <-> 1 <-> 2 (khử giật vai/khuỷu/gối!)
+	var bone_k := 1.0 - exp(-clampf(dt, 0.004, 0.05) * 14.0)
+	if is_instance_valid(_nai_dat_skel):
+		_nai_prev_hips = _slerp_xuong_muot(_nai_dat_skel, _nai_prev_rots, _nai_prev_hips, bone_k)
+		_cap_nhat_sinh_khi_nguoi(_nai_dat_skel, _nai_dat_mi, _t, 0.4, 0.12 if pha_hien_tai >= 2.0 else 0.0, 0.24 if pha_hien_tai < 1.0 else 0.10)
+	if is_instance_valid(_phu_ta_skel):
+		_pt_prev_hips = _slerp_xuong_muot(_phu_ta_skel, _pt_prev_rots, _pt_prev_hips, bone_k)
+		_cap_nhat_sinh_khi_nguoi(_phu_ta_skel, _phu_ta_mi, _t, 1.9, -0.08, 0.30 if pha_hien_tai >= 2.0 else 0.08)
+
+	# Cập nhật vị trí + khóa 4 móng độc lập (TwoBoneIK3D, không nhân đôi góc nghiêng!) của đôi bò trong Cutscene & Tham quan!
+	var step_dt := maxf(dt, 0.016)
+	var hr_cut: Array[Vector3] = [
+		Vector3(-0.155, 0.0, -0.458), Vector3(0.155, 0.0, -0.458),
+		Vector3(-0.158, 0.0,  0.635), Vector3(0.158, 0.0,  0.635),
+	]
 	var y_L := _y_dat_local(OX_HALF, ox_z)
 	var y_R := _y_dat_local(-OX_HALF, ox_z)
-	var sl_L := _do_doc_dat_local(OX_HALF, ox_z, 0.35, 0.72)
-	var sl_R := _do_doc_dat_local(-OX_HALF, ox_z, 0.35, 0.72)
-	_bo_L.position = Vector3(OX_HALF, y_L, ox_z)
-	_bo_R.position = Vector3(-OX_HALF, y_R, ox_z)
-	_bo_L.rotation = Vector3(sl_L.x, PI, sl_L.y * 0.45)
-	_bo_R.rotation = Vector3(sl_R.x, PI, sl_R.y * 0.45)
-	_bo_L.set("toc_do", ox_spd)
-	_bo_R.set("toc_do", ox_spd)
-	var step_dt := maxf(dt, 0.016)
-	_bo_L.call("step_biomechanics", step_dt)
-	_bo_R.call("step_biomechanics", step_dt)
+	for bi in 2:
+		var b_c: Node3D = _bo_L if bi == 0 else _bo_R
+		var bx_loc := OX_HALF if bi == 0 else -OX_HALF
+		var by_loc := y_L if bi == 0 else y_R
+		b_c.position = Vector3(bx_loc, by_loc, ox_z)
+		b_c.rotation = Vector3(0.0, PI, 0.0)
+		b_c.set("toc_do", ox_spd)
+		if b_c.is_inside_tree():
+			var h_y: PackedFloat32Array = b_c.get("hoof_ground_y")
+			var h_m: PackedFloat32Array = b_c.get("hoof_mud_depth")
+			var y_avg_c := 0.0
+			var b_xf := b_c.global_transform
+			for hi in 4:
+				var hw_c := b_xf * hr_cut[hi]
+				var gy_c := _y_dat_world(hw_c.x, hw_c.z)
+				if h_y.size() > hi:
+					h_y[hi] = gy_c
+				if h_m.size() > hi:
+					h_m[hi] = 0.14
+				y_avg_c += gy_c
+			var y_c_w := y_avg_c * 0.25
+			b_c.global_position.y = y_c_w
+			b_c.set("use_ground_y", true)
+			b_c.set("ground_y_world", y_c_w)
+			b_c.set("use_per_hoof_ground", true)
+			b_c.set("hoof_ground_y", h_y)
+			b_c.set("hoof_mud_depth", h_m)
+		b_c.call("step_biomechanics", step_dt)
 
-	# Tính vị trí thật của 2 vai bò -> đặt Ách gỗ cong khớp tuyệt đối (Pha 0 gắn thẳng vào 2 lòng bàn tay phụ tá -> 0 lơ lửng!)
+	# Tính vị trí thật của 2 vai bò -> đặt Ách gỗ cong khớp tuyệt đối (hòa trộn mượt từ 2 lòng bàn tay phụ tá xuống gáy bò!)
 	var p_aL: Vector3 = to_local(_bo_L.call("diem_ach_global")) if _bo_L.is_inside_tree() else Vector3(OX_HALF, y_L + 1.24, ox_z + 0.55)
 	var p_aR: Vector3 = to_local(_bo_R.call("diem_ach_global")) if _bo_R.is_inside_tree() else Vector3(-OX_HALF, y_R + 1.24, ox_z + 0.55)
 	var ach_mid := (p_aL + p_aR) * 0.5
+	if _pt_hand_L_id < 0 and _phu_ta_skel != null:
+		_pt_hand_L_id = _phu_ta_skel.find_bone("hand_L")
+		_pt_hand_R_id = _phu_ta_skel.find_bone("hand_R")
+	var hand_ach_xf := Transform3D(Basis.from_euler(Vector3(0.08, PI * 0.5, 0.04)), _phu_ta.position + Vector3(0.45, 1.38, 0.05))
+	if _pt_hand_L_id >= 0 and _pt_hand_R_id >= 0:
+		var p_hl := _phu_ta.transform * (_phu_ta_skel.get_bone_global_pose(_pt_hand_L_id) * DoiBo._grip_L)
+		var p_hr := _phu_ta.transform * (_phu_ta_skel.get_bone_global_pose(_pt_hand_R_id) * DoiBo._grip_R)
+		var x_ax := (p_hr - p_hl).normalized()
+		var y_ax := Vector3.UP
+		var z_ax := x_ax.cross(y_ax).normalized()
+		y_ax = z_ax.cross(x_ax).normalized()
+		hand_ach_xf = Transform3D(Basis(x_ax, y_ax, z_ax), (p_hl + p_hr) * 0.5)
+	var ox_ach_xf := Transform3D(Basis.from_euler(Vector3(0.0, PI, clampf((p_aL.y - p_aR.y) * 0.45, -0.18, 0.18))), ach_mid + Vector3(0.0, (1.0 - ach_drop) * 0.36, 0.0))
 	if ach_drop < 0.01:
-		var pt_hl := _phu_ta_skel.find_bone("hand_L") if _phu_ta_skel != null else -1
-		var pt_hr := _phu_ta_skel.find_bone("hand_R") if _phu_ta_skel != null else -1
-		if pt_hl >= 0 and pt_hr >= 0:
-			var p_hl := _phu_ta.transform * (_phu_ta_skel.get_bone_global_pose(pt_hl) * DoiBo._grip_L)
-			var p_hr := _phu_ta.transform * (_phu_ta_skel.get_bone_global_pose(pt_hr) * DoiBo._grip_R)
-			var x_ax := (p_hr - p_hl).normalized()
-			var y_ax := Vector3.UP
-			var z_ax := x_ax.cross(y_ax).normalized()
-			y_ax = z_ax.cross(x_ax).normalized()
-			_ach_dong.transform = Transform3D(Basis(x_ax, y_ax, z_ax), (p_hl + p_hr) * 0.5)
-		else:
-			_ach_dong.position = _phu_ta.position + Vector3(0.45, 1.38, 0.05)
-			_ach_dong.rotation = Vector3(0.08, PI * 0.5, 0.04)
+		_ach_dong.transform = hand_ach_xf
+	elif ach_drop < 0.35:
+		var k_ach := _smooth((ach_drop - 0.01) / 0.34)
+		_ach_dong.transform = hand_ach_xf.interpolate_with(ox_ach_xf, k_ach)
 	else:
-		var lift_y := (1.0 - ach_drop) * 0.52
-		_ach_dong.transform = Transform3D(Basis.from_euler(Vector3(0.0, PI, clampf((p_aL.y - p_aR.y) * 0.45, -0.18, 0.18))), ach_mid + Vector3(0.0, lift_y, 0.0))
+		_ach_dong.transform = ox_ach_xf
 
 	# Đặt Cái Bừa gỗ bám đúng cao độ + góc dốc đất 4 điểm + xóc nhẹ tự nhiên + bụi mịn phía sau răng bừa!
 	var y_bua := _y_dat_local(0.0, bua_z)
@@ -1285,8 +1350,10 @@ func ap_dung_pha(pha: float, dt: float) -> void:
 	var m_L: Vector3 = to_local(_bo_L.call("diem_day_cuong_global")) if _bo_L.is_inside_tree() else Vector3(OX_HALF, y_L + 0.96, ox_z + 1.15)
 	var m_R: Vector3 = to_local(_bo_R.call("diem_day_cuong_global")) if _bo_R.is_inside_tree() else Vector3(-OX_HALF, y_R + 0.96, ox_z + 1.15)
 	var hand_w := _nai_dat.position + Vector3(-0.26, 1.05, -0.18)
-	if _nai_dat_skel != null and _nai_dat_skel.find_bone("hand_L") >= 0:
-		hand_w = _nai_dat.transform * (_nai_dat_skel.get_bone_global_pose(_nai_dat_skel.find_bone("hand_L")) * DoiBo._grip_L)
+	if _nai_hand_L_id < 0 and _nai_dat_skel != null:
+		_nai_hand_L_id = _nai_dat_skel.find_bone("hand_L")
+	if _nai_dat_skel != null and _nai_hand_L_id >= 0:
+		hand_w = _nai_dat.transform * (_nai_dat_skel.get_bone_global_pose(_nai_hand_L_id) * DoiBo._grip_L)
 	var tgt_sag := (0.065 + sin(_walk_phase * TAU * 2.0) * 0.018) if ox_spd > 0.1 else 0.145
 	var tgt_sway := (sin(_walk_phase * TAU) * 0.045) if ox_spd > 0.1 else sin(_t * 1.8) * 0.014
 	var rdt := clampf(dt, 0.005, 0.04)
@@ -1295,6 +1362,29 @@ func ap_dung_pha(pha: float, dt: float) -> void:
 	_rope_sway_v += ((tgt_sway - _rope_sway) * 28.0 - _rope_sway_v * 7.5) * rdt
 	_rope_sway = clampf(_rope_sway + _rope_sway_v * rdt, -0.09, 0.09)
 	_ve_day_thung(hand_w, m_L, m_R, _rope_sag, _rope_sway)
+
+
+## Lọc Quaternion SLERP mượt toàn bộ khớp xương khi chuyển pha hoạt ảnh (0 giật khớp khi đổi động tác!).
+static func _slerp_xuong_muot(sk: Skeleton3D, prev_rots: Array[Quaternion], prev_hips: Vector3, k: float) -> Vector3:
+	var n := sk.get_bone_count()
+	var id_h := sk.find_bone("hips")
+	var cur_hips := sk.get_bone_pose_position(id_h) if id_h >= 0 else Vector3.ZERO
+	if prev_rots.size() != n:
+		prev_rots.resize(n)
+		for i in n:
+			prev_rots[i] = sk.get_bone_pose_rotation(i)
+		return cur_hips
+	var kf := clampf(k, 0.05, 1.0)
+	for i in n:
+		var q_tgt := sk.get_bone_pose_rotation(i)
+		var q_s := prev_rots[i].slerp(q_tgt, kf)
+		prev_rots[i] = q_s
+		sk.set_bone_pose_rotation(i, q_s)
+	if id_h >= 0:
+		var h_s := prev_hips.lerp(cur_hips, kf)
+		sk.set_bone_pose_position(id_h, h_s)
+		return h_s
+	return cur_hips
 
 
 ## Đặt trụ CylinderMesh (chiều cao 1.0) nối chính xác 2 điểm a -> b theo trục cột cục bộ (KHÔNG dùng .scaled() làm méo trục thế giới!)
@@ -1340,51 +1430,90 @@ func _ve_day_thung(hand: Vector3, m_l: Vector3, m_r: Vector3, sag: float, sway :
 
 	_day_mesh.clear_surfaces()
 	_day_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	const N_SIDES := 5
+	var cos_a := PackedFloat32Array(); var sin_a := PackedFloat32Array()
+	cos_a.resize(N_SIDES + 1); sin_a.resize(N_SIDES + 1)
+	for si in N_SIDES + 1:
+		var ang := float(si) * TAU / float(N_SIDES)
+		cos_a[si] = cos(ang); sin_a[si] = sin(ang)
 	if ve_doi_bo:
+		const N_SEG := 14
+		var pts := PackedVector3Array(); pts.resize(N_SEG + 1)
 		for tgt: Vector3 in [m_l, m_r]:
 			var span := tgt - hand
 			var span_side := Vector3(-span.z, 0.0, span.x)
 			span_side = span_side.normalized() if span_side.length_squared() > 1e-5 else Vector3.RIGHT
-			var prev := hand
-			for k in range(1, 11):
-				var f := float(k) / 10.0
+			pts[0] = hand
+			for k in range(1, N_SEG + 1):
+				var f := float(k) / float(N_SEG)
 				var bow := 4.0 * f * (1.0 - f)
 				var cur := hand.lerp(tgt, f) + span_side * (bow * sway) + Vector3(0.0, -bow * sag, 0.0)
-				if k < 10 and n_c > 0:
+				if k < N_SEG and n_c > 0:
 					cur = _day_ngoai_bo_chuong(cur, ca_arr, cb_arr, cr_arr, cbias_arr, n_c, 0.022)
-				var dir := (cur - prev).normalized()
+				pts[k] = cur
+			var rad_r := 0.0115
+			var v_acc := 0.0
+			for k in N_SEG:
+				var p0 := pts[k]
+				var p1 := pts[k + 1]
+				var d_seg := p1 - p0
+				var seg_len := d_seg.length()
+				if seg_len < 1e-5:
+					continue
+				var dir := d_seg / seg_len
 				var side_raw := dir.cross(Vector3.UP)
-				var side := (side_raw.normalized() if side_raw.length_squared() > 1e-5 else Vector3.RIGHT) * 0.015
-				var up := side.cross(dir).normalized() * 0.015
-				for off: Vector3 in [side, up]:
-					_day_mesh.surface_add_vertex(prev - off)
-					_day_mesh.surface_add_vertex(prev + off)
-					_day_mesh.surface_add_vertex(cur + off)
-					_day_mesh.surface_add_vertex(prev - off)
-					_day_mesh.surface_add_vertex(cur + off)
-					_day_mesh.surface_add_vertex(cur - off)
-				prev = cur
-	# Dây thừng buộc mũi con bò vàng sân trái mảnh mượt 10 khúc nối thẳng tới thanh cọc gỗ (-4.05, 1.15, 5.20)!
+				var ax_u := side_raw.normalized() if side_raw.length_squared() > 1e-5 else Vector3.RIGHT
+				var ax_v := ax_u.cross(dir).normalized()
+				var v0 := v_acc * 4.2
+				v_acc += seg_len
+				var v1 := v_acc * 4.2
+				for si in N_SIDES:
+					var n0 := ax_u * cos_a[si] + ax_v * sin_a[si]
+					var n1 := ax_u * cos_a[si + 1] + ax_v * sin_a[si + 1]
+					var u0 := float(si) / float(N_SIDES)
+					var u1 := float(si + 1) / float(N_SIDES)
+					var a0 := p0 + n0 * rad_r; var b0 := p0 + n1 * rad_r
+					var a1 := p1 + n0 * rad_r; var b1 := p1 + n1 * rad_r
+					_day_mesh.surface_set_normal(n0); _day_mesh.surface_set_uv(Vector2(u0, v0)); _day_mesh.surface_add_vertex(a0)
+					_day_mesh.surface_set_normal(n1); _day_mesh.surface_set_uv(Vector2(u1, v0)); _day_mesh.surface_add_vertex(b0)
+					_day_mesh.surface_set_normal(n1); _day_mesh.surface_set_uv(Vector2(u1, v1)); _day_mesh.surface_add_vertex(b1)
+					_day_mesh.surface_set_normal(n0); _day_mesh.surface_set_uv(Vector2(u0, v0)); _day_mesh.surface_add_vertex(a0)
+					_day_mesh.surface_set_normal(n1); _day_mesh.surface_set_uv(Vector2(u1, v1)); _day_mesh.surface_add_vertex(b1)
+					_day_mesh.surface_set_normal(n0); _day_mesh.surface_set_uv(Vector2(u0, v1)); _day_mesh.surface_add_vertex(a1)
+	# Dây thừng buộc mũi con bò vàng sân trái dạng ống tròn bện sợi nối thẳng tới thanh cọc gỗ (-4.05, 1.15, 5.20)!
 	if is_instance_valid(_bo_vang_buoc) and _bo_vang_buoc.is_inside_tree():
 		var bv_m: Vector3 = to_local(_bo_vang_buoc.call("diem_day_cuong_global"))
 		var coc_p := Vector3(-4.05, 1.15, 5.20)
 		var prev_v := bv_m
+		var rad_v := 0.0085
+		var vv_acc := 0.0
 		for k in range(1, 11):
 			var f := float(k) / 10.0
 			var bow := 4.0 * f * (1.0 - f)
 			var cur_v := bv_m.lerp(coc_p, f) + Vector3(sin(_t * 1.4) * 0.010 * bow, -0.14 * bow, 0.0)
 			if k < 10 and n_c > 0:
 				cur_v = _day_ngoai_bo_chuong(cur_v, ca_arr, cb_arr, cr_arr, cbias_arr, n_c, 0.016)
-			var dv := (cur_v - prev_v).normalized()
-			var sv := dv.cross(Vector3.UP).normalized() * 0.009
-			var uv := sv.cross(dv).normalized() * 0.009
-			for off_v: Vector3 in [sv, uv]:
-				_day_mesh.surface_add_vertex(prev_v - off_v)
-				_day_mesh.surface_add_vertex(prev_v + off_v)
-				_day_mesh.surface_add_vertex(cur_v + off_v)
-				_day_mesh.surface_add_vertex(prev_v - off_v)
-				_day_mesh.surface_add_vertex(cur_v + off_v)
-				_day_mesh.surface_add_vertex(cur_v - off_v)
+			var dv_raw := cur_v - prev_v
+			var dv_len := dv_raw.length()
+			if dv_len > 1e-5:
+				var dv := dv_raw / dv_len
+				var sv_raw := dv.cross(Vector3.UP)
+				var sv := sv_raw.normalized() if sv_raw.length_squared() > 1e-5 else Vector3.RIGHT
+				var uv_ax := sv.cross(dv).normalized()
+				var tv0 := vv_acc * 4.5
+				vv_acc += dv_len
+				var tv1 := vv_acc * 4.5
+				for si in N_SIDES:
+					var n0 := sv * cos_a[si] + uv_ax * sin_a[si]
+					var n1 := sv * cos_a[si + 1] + uv_ax * sin_a[si + 1]
+					var u0 := float(si) / float(N_SIDES)
+					var u1 := float(si + 1) / float(N_SIDES)
+					_day_mesh.surface_set_normal(n0); _day_mesh.surface_set_uv(Vector2(u0, tv0)); _day_mesh.surface_add_vertex(prev_v + n0 * rad_v)
+					_day_mesh.surface_set_normal(n1); _day_mesh.surface_set_uv(Vector2(u1, tv0)); _day_mesh.surface_add_vertex(prev_v + n1 * rad_v)
+					_day_mesh.surface_set_normal(n1); _day_mesh.surface_set_uv(Vector2(u1, tv1)); _day_mesh.surface_add_vertex(cur_v + n1 * rad_v)
+					_day_mesh.surface_set_normal(n0); _day_mesh.surface_set_uv(Vector2(u0, tv0)); _day_mesh.surface_add_vertex(prev_v + n0 * rad_v)
+					_day_mesh.surface_set_normal(n1); _day_mesh.surface_set_uv(Vector2(u1, tv1)); _day_mesh.surface_add_vertex(cur_v + n1 * rad_v)
+					_day_mesh.surface_set_normal(n0); _day_mesh.surface_set_uv(Vector2(u0, tv1)); _day_mesh.surface_add_vertex(cur_v + n0 * rad_v)
 			prev_v = cur_v
 	_day_mesh.surface_end()
 
@@ -1638,14 +1767,52 @@ func _tu_the_dat_bo_buoc_di(sk: Skeleton3D, ph: float) -> void:
 		sk.set_bone_pose_rotation(id_h, hips_q)
 	_giai_ik_chan_chuong(sk, -1.0, hips_pos, hips_q, Vector3(-0.125, ankle_h + lift_L + heel_L, z_L), fp_L, maxf(-fp_L, 0.0) * 0.85)
 	_giai_ik_chan_chuong(sk, 1.0, hips_pos, hips_q, Vector3(0.125, ankle_h + lift_R + heel_R, z_R), fp_R, maxf(-fp_R, 0.0) * 0.85)
-	_rot(sk, "spine", Vector3(-0.06, s * 0.10, 0.02 * s))
-	_rot(sk, "chest", Vector3(-0.04, 0.14, 0.0))
-	_rot(sk, "head", Vector3(0.05, 0.22, 0.0))
+	_rot(sk, "spine", Vector3(-0.06 + sin(ph * TAU * 2.0) * 0.014, s * 0.11, 0.025 * s))
+	_rot(sk, "chest", Vector3(-0.04 + sin(ph * TAU * 2.0 - 0.5) * 0.012, 0.14 + s * 0.06, -0.015 * s))
+	_rot(sk, "neck", Vector3(0.03, 0.10 - s * 0.04, 0.0))
+	_rot(sk, "head", Vector3(0.04, 0.16 - s * 0.05, 0.0))
 	var qc := _lay_q_chest(sk, hips_q)
-	# Tay trái gập khuỷu tự nhiên (~116°) nắm căng dây mũi dắt đôi bò (cực khuỷu +Z cùng pha rest_el -> 0 xoắn vai, 0 lòi da qua tay áo!)
-	_aim_arm(sk, false, Vector3(-0.26, -0.86, 0.42), Vector3(-0.14, -0.24, 0.96), qc, Vector3.ZERO, Vector3(-0.78, -0.54, 0.30))
-	# Tay phải gập khuỷu tự nhiên (~118°) bên hông cầm xà-lul hướng chếch lên trước theo đúng trục nắm đấm thật!
-	_aim_arm(sk, true, Vector3(0.22, -0.92, -0.26), Vector3(0.14, -0.20, -0.97), qc, Vector3(0.12, 0.56, -0.82))
+	# Tay trái gập khuỷu tự nhiên (~116°) nắm căng dây mũi dắt đôi bò + nhún nhẹ theo bước chân (0 xoắn vai, 0 lòi da!)
+	_aim_arm(sk, false, Vector3(-0.26, -0.86, 0.40 + s * 0.06), Vector3(-0.14, -0.24 + c * 0.03, 0.96), qc, Vector3.ZERO, Vector3(-0.78, -0.54, 0.30))
+	# Tay phải vung đối pha bước chân nhẹ nhàng bên hông cầm xà-lul hướng chếch lên trước theo đúng trục nắm đấm thật!
+	var arm_r_sw := -s * 0.13
+	_aim_arm(sk, true, Vector3(0.22, -0.92, -0.24 + arm_r_sw), Vector3(0.15, -0.18 + maxf(-s, 0.0) * 0.06, -0.97 + arm_r_sw * 0.35), qc, Vector3(0.14, 0.58 + arm_r_sw * 0.25, -0.80))
+
+
+## Thổi sinh khí tự nhiên cho 3 nhân vật Chuồng Bò (chớp mắt lệch pha 16ms, đảo mắt liếc vi mô, hơi thở lồng ngực & sắc thái mỉm cười thật!)
+static func _cap_nhat_sinh_khi_nguoi(sk: Skeleton3D, mi_n: MeshInstance3D, t_now: float, ph_off: float, look_yaw := 0.0, smile_k := 0.18) -> void:
+	if sk == null:
+		return
+	var br := sin(t_now * 2.15 + ph_off) * 0.014
+	var id_ch := sk.find_bone("chest")
+	if id_ch >= 0:
+		sk.set_bone_pose_rotation(id_ch, sk.get_bone_pose_rotation(id_ch) * Quaternion(Vector3.RIGHT, br))
+	var sac_x := sin(t_now * 0.85 + ph_off * 2.1) * 0.09 + sin(t_now * 2.3 + ph_off) * 0.04
+	var sac_y := cos(t_now * 0.62 + ph_off * 1.4) * 0.045
+	var q_eye := Quaternion.from_euler(Vector3(clampf(sac_y, -0.16, 0.16), clampf(look_yaw + sac_x, -0.26, 0.26), 0.0))
+	var id_eL := sk.find_bone("eye_L")
+	var id_eR := sk.find_bone("eye_R")
+	if id_eL >= 0:
+		sk.set_bone_pose_rotation(id_eL, q_eye)
+	if id_eR >= 0:
+		sk.set_bone_pose_rotation(id_eR, q_eye)
+	if mi_n == null or not is_instance_valid(mi_n):
+		return
+	var cyc := fposmod(t_now + ph_off * 1.37, 3.6)
+	var bl_L := sin(clampf(cyc / 0.18, 0.0, 1.0) * PI) if cyc < 0.18 else 0.0
+	var bl_R := sin(clampf((cyc - 0.015) / 0.18, 0.0, 1.0) * PI) if (cyc >= 0.015 and cyc < 0.195) else 0.0
+	var bL := mi_n.find_blend_shape_by_name("blink_L")
+	var bR := mi_n.find_blend_shape_by_name("blink_R")
+	var bSm := mi_n.find_blend_shape_by_name("smirk_charm")
+	var bBr := mi_n.find_blend_shape_by_name("breath_flare")
+	if bL >= 0:
+		mi_n.set_blend_shape_value(bL, bl_L)
+	if bR >= 0:
+		mi_n.set_blend_shape_value(bR, bl_R)
+	if bSm >= 0:
+		mi_n.set_blend_shape_value(bSm, smile_k)
+	if bBr >= 0:
+		mi_n.set_blend_shape_value(bBr, 0.18 + maxf(sin(t_now * 2.15 + ph_off), 0.0) * 0.25)
 
 
 func _tu_the_vay_tay(sk: Skeleton3D, t_now: float) -> void:

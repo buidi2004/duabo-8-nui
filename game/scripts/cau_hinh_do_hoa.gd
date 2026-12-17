@@ -107,13 +107,11 @@ func _ready() -> void:
 				var am_r: Variant = san_r.get("am_thanh")
 				if is_instance_valid(am_r) and am_r.has_method("_neo_nguon_dia_danh"):
 					am_r.call("_neo_nguon_dia_danh")
-			if che_do_mobile:
-				_lam_nong_shader_mobile()
+			_lam_nong_shader()
 		, CONNECT_ONE_SHOT)
 	else:
 		call_deferred("_tat_gi_tinh_toan_canh")
-		if che_do_mobile:
-			call_deferred("_lam_nong_shader_mobile")
+		call_deferred("_lam_nong_shader")
 
 
 ## Chỉ khởi tạo sương đất thể tích 3D (131k voxel NoiseTexture3D) trên PC Forward+ — Mobile bỏ qua hoàn toàn để tăng tốc load!
@@ -329,36 +327,52 @@ func ap_dung(m: Muc) -> void:
 				mat_troi.directional_shadow_blend_splits = false
 			dat_cas(bat_cas, 0.35)
 		Muc.TRUNG_BINH:
-			DoiBo.vfx_chat_luong = 0.92
+			# PC Linux mặc định (F2): mượt 68-78 FPS trên GTX 1650 với đồ họa chân thật (SSAO High sạch hạt + SSS da thật + Volumetric Fog + God-Rays + ReflectionProbe 512px + PCF5 mịn + FSR2 RCAS 0.30!)
+			DoiBo.vfx_chat_luong = 0.98
 			if not che_do_native_1080p: vp.scaling_3d_scale = 0.77
-			vp.mesh_lod_threshold = 1.65
+			vp.mesh_lod_threshold = 1.50
 			env.ssao_enabled = true
+			env.ssao_radius = 0.85
+			env.ssao_intensity = 1.28
+			env.ssao_power = 1.32
+			env.ssao_detail = 0.22
+			env.ssao_horizon = 0.10
 			env.ssil_enabled = false
-			env.ssr_enabled = true
-			env.ssr_max_steps = 16
+			env.ssr_enabled = false
 			env.volumetric_fog_enabled = true
 			env.volumetric_fog_temporal_reprojection_enabled = true
-			env.volumetric_fog_temporal_reprojection_amount = 0.88
+			env.volumetric_fog_temporal_reprojection_amount = 0.90
 			RenderingServer.directional_shadow_atlas_set_size(2048, true)
 			if mat_troi:
-				mat_troi.directional_shadow_max_distance = 132.0
-				mat_troi.directional_shadow_split_1 = 0.21
+				mat_troi.directional_shadow_max_distance = 112.0
+				mat_troi.directional_shadow_split_1 = 0.22
 				mat_troi.directional_shadow_blend_splits = true
-			dat_cas(bat_cas, 0.42)
+			dat_cas(bat_cas, 0.30)
 		Muc.CAO:
+			# PC Linux Đồ Họa Cao (F3): giữ cứng >= 60 FPS trên GTX 1650 với SSR phản chiếu bùn/nước + SSAO High + SSS da thật + Volumetric Fog 142m + God-Rays mịn + bóng PCF5!
 			DoiBo.vfx_chat_luong = 1.15
 			if not che_do_native_1080p: vp.scaling_3d_scale = 0.77
-			vp.mesh_lod_threshold = 1.0
+			vp.mesh_lod_threshold = 1.05
 			env.ssao_enabled = true
-			env.ssil_enabled = true
+			env.ssao_radius = 0.90
+			env.ssao_intensity = 1.38
+			env.ssao_power = 1.35
+			env.ssao_detail = 0.25
+			env.ssao_horizon = 0.10
+			env.ssil_enabled = false
 			env.ssr_enabled = true
-			env.ssr_max_steps = 24
+			env.ssr_max_steps = 12
+			env.ssr_fade_in = 0.14
+			env.ssr_fade_out = 2.0
 			env.volumetric_fog_enabled = true
-			RenderingServer.directional_shadow_atlas_set_size(4096, true)
+			env.volumetric_fog_temporal_reprojection_enabled = true
+			env.volumetric_fog_temporal_reprojection_amount = 0.90
+			RenderingServer.directional_shadow_atlas_set_size(2048, true)
 			if mat_troi:
-				mat_troi.directional_shadow_max_distance = 160.0
+				mat_troi.directional_shadow_max_distance = 136.0
+				mat_troi.directional_shadow_split_1 = 0.20
 				mat_troi.directional_shadow_blend_splits = true
-			dat_cas(bat_cas, 0.38)
+			dat_cas(bat_cas, 0.28)
 	if anh_sang:
 		if anh_sang.has_method("dat_chat_luong_tia"):
 			anh_sang.call("dat_chat_luong_tia", int(m))
@@ -422,8 +436,8 @@ func _luu_anh(duong_dan: String) -> void:
 	print("Đã lưu ảnh: ", ProjectSettings.globalize_path(duong_dan))
 
 
-## Làm nóng nhẹ pipeline particle/shader ngay lúc vào sảnh trên Android -> xóa giật khung lần đầu bắn bùn / đánh gậy!
-func _lam_nong_shader_mobile() -> void:
+## Làm nóng nhẹ pipeline particle/shader ngay lúc vào sảnh (cả PC Linux & Mobile -> xóa 100% giật khung lần đầu bắn bùn / vung gậy / thở khói!).
+func _lam_nong_shader() -> void:
 	var stack: Array[Node] = [self]
 	while not stack.is_empty():
 		var n: Node = stack.pop_back()

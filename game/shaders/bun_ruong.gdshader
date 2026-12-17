@@ -2,7 +2,7 @@
 // + màng nước bóng 2 thùy (Clearcoat + Schlick Fresnel F0=0.02) + vệt phù sa đục ngầu khi khuấy bùn!
 // Dùng texture Poly Haven CC0 2K (RGB = albedo, A = height; RGB = normal OpenGL, A = roughness).
 shader_type spatial;
-render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
+render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D tex_uot_ah : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D tex_uot_nr : hint_normal, repeat_enable, filter_linear_mipmap;
@@ -336,9 +336,15 @@ void fragment() {
 		spec_out = mix(spec_out, mix(0.56 + 0.40 * fres, 0.26, wake_turb * 0.80), mat_nuoc);
 	}
 
+	// Lớp tráng nước 2 thùy vật lý (Clearcoat) phủ trên mặt bùn sìn nhám & viền thấm mao dẫn -> độ bóng sâu như bùn thật Tri Tôn!
+	float cc_mud = clamp(max(nhao * 0.62, wet_rim * 0.88), 0.0, 0.90);
+	float cc_water = mix(0.85, 0.20, clamp(song * 0.85, 0.0, 1.0));
 	ALBEDO = alb;
 	ROUGHNESS = rough;
 	SPECULAR = spec_out;
+	CLEARCOAT = mix(cc_mud, cc_water, mat_nuoc);
+	CLEARCOAT_ROUGHNESS = mix(mix(0.24, 0.09, wet_rim), 0.028, mat_nuoc);
 	NORMAL = normalize((VIEW_MATRIX * (MODEL_MATRIX * vec4(n_cuoi, 0.0))).xyz);
-	AO = mix(1.0, 0.62, smoothstep(0.1, 0.8, lun) * (1.0 - mat_nuoc));
+	AO = mix(1.0, 0.54, smoothstep(0.08, 0.78, lun) * (1.0 - mat_nuoc));
+	AO_LIGHT_AFFECT = 0.42;
 }

@@ -32,9 +32,9 @@ void vertex() {
 	float vd = noise3(rest_p * 7.8 + vec3(4.1, 1.3, 2.7));
 	v_noise_pack = vec4(vb, vn, vs, vd);
 	if (abs(nhip_tho) > 0.0001) {
-		float rib_z = smoothstep(-0.36, -0.10, UV2.y) * smoothstep(0.34, 0.08, UV2.y);
-		float rib_y = smoothstep(0.68, 0.88, UV2.x) * smoothstep(1.22, 1.02, UV2.x);
-		VERTEX += NORMAL * (nhip_tho * 0.0085 * rib_z * rib_y);
+		float rib_z = smoothstep(-0.38, -0.08, UV2.y) * smoothstep(0.36, 0.06, UV2.y);
+		float rib_y = smoothstep(0.66, 0.88, UV2.x) * smoothstep(1.24, 1.02, UV2.x);
+		VERTEX += NORMAL * (nhip_tho * 0.0110 * rib_z * rib_y);
 	}
 }
 
@@ -112,7 +112,7 @@ void fragment() {
 	float curv = clamp(COLOR.a, 0.0, 1.0);
 
 	float cam_d = -VERTEX.z;
-	float micro_w = smoothstep(13.0, 6.5, cam_d);
+	float micro_w = smoothstep(22.0, 8.5, cam_d);
 	vec2 fuv_macro = UV * 2.35;
 	vec4 det_m = texture(tex_detail, fuv_macro);
 	vec4 det = det_m;
@@ -121,12 +121,12 @@ void fragment() {
 	if (micro_w > 0.01) {
 		vec2 fuv_micro = UV * 8.2;
 		vec4 det_f = texture(tex_detail, fuv_micro);
-		det = mix(det_m, det_f, 0.56 * micro_w);
+		det = mix(det_m, det_f, 0.58 * micro_w);
 		vec3 n_f = texture(tex_nor, fuv_micro).rgb * 2.0 - 1.0;
-		n_mix = normalize(vec3(n_m.xy * mix(1.0, 0.58, micro_w) + n_f.xy * (0.65 * micro_w), max(n_m.z, 0.35)));
+		n_mix = normalize(vec3(n_m.xy * mix(1.0, 0.56, micro_w) + n_f.xy * (0.68 * micro_w), max(n_m.z, 0.35)));
 	}
 	vec3 nor_map = n_mix * 0.5 + 0.5;
-	float nor_depth = 0.82;
+	float nor_depth = 0.88;
 
 	float coat_luma = dot(mau_long, vec3(0.299, 0.587, 0.114));
 	float is_white_ox = smoothstep(0.52, 0.74, coat_luma);
@@ -142,10 +142,10 @@ void fragment() {
 	base_coat = mix(base_coat, dark_tint, ((t_lo > 1e-4) ? pow(t_lo, 0.95) : 0.0) * 0.88);
 
 	float broad = v_noise_pack.x;
-	float dapple = (cam_d < 15.0) ? v_noise_pack.w : 0.5;
-	float coat_var = (0.88 + 0.24 * broad) * (0.92 + 0.16 * dapple) * (0.83 + 0.34 * det.r);
-	float cavity = mix(0.84, 1.09, curv);
-	vec3 coat_col = base_coat * coat_var * cavity * (0.88 + 0.16 * det.b);
+	float dapple = (cam_d < 24.0) ? v_noise_pack.w : 0.5;
+	float coat_var = (0.88 + 0.24 * broad) * (0.91 + 0.18 * dapple) * (0.82 + 0.36 * det.r);
+	float cavity = mix(0.80, 1.12, curv);
+	vec3 coat_col = base_coat * coat_var * cavity * (0.87 + 0.18 * det.b);
 
 	float inner_ear = smoothstep(0.60, 0.88, thin_sss) * (1.0 - smoothstep(0.14, 0.34, pig));
 	vec3 ear_skin = mix(vec3(0.56, 0.33, 0.25), vec3(0.64, 0.46, 0.39), is_white_ox);
@@ -156,18 +156,18 @@ void fragment() {
 	float om_ndv = max(1.0 - ndv, 0.0);
 	float fur_fresnel = ((om_ndv > 1e-4) ? pow(om_ndv, 2.8) : 0.0) * (0.55 + 0.45 * aniso_band) * (0.65 + 0.35 * det.a) * (0.52 + 0.48 * curv);
 	vec3 sheen_col = mix(light_tint * 1.15, vec3(0.96, 0.93, 0.87), is_white_ox * 0.5);
-	coat_col = mix(coat_col, sheen_col, fur_fresnel * 0.22);
+	coat_col = mix(coat_col, sheen_col, fur_fresnel * 0.25);
 
-	float sweat_drive = smoothstep(0.20, 0.92, clamp(do_mo_hoi, 0.0, 1.2));
-	float sweat_zone = smoothstep(0.70, 1.24, rest_p.y) * smoothstep(0.58, -0.58, rest_p.z);
+	float sweat_drive = smoothstep(0.18, 0.90, clamp(do_mo_hoi, 0.0, 1.2));
+	float sweat_zone = smoothstep(0.68, 1.24, rest_p.y) * smoothstep(0.60, -0.60, rest_p.z);
 	float sweat = clamp(sweat_zone * v_noise_pack.z * sweat_drive, 0.0, 1.0);
-	coat_col *= (1.0 - sweat * 0.14);
+	coat_col *= (1.0 - sweat * 0.16);
 
 	vec3 alb = coat_col;
-	float rough = clamp(0.58 + 0.24 * det.g - 0.06 * (curv - 0.5) + 0.06 * (1.0 - broad) - sweat * 0.18, 0.40, 0.88);
-	float spec = 0.38 + 0.06 * curv + sweat * 0.10;
-	float cc = sweat * (0.22 + 0.12 * curv);
-	float cc_r = mix(0.46, 0.28, sweat);
+	float rough = clamp(0.57 + 0.24 * det.g - 0.08 * (curv - 0.5) + 0.06 * (1.0 - broad) - sweat * 0.16, 0.38, 0.88);
+	float spec = 0.38 + 0.09 * curv + sweat * 0.10;
+	float cc = sweat * (0.34 + 0.16 * curv);
+	float cc_r = mix(0.42, 0.20, sweat);
 	float sss = 0.24 + 0.48 * thin_sss;
 	vec3 back_col = vec3(0.76, 0.28, 0.12) * (0.08 + 0.55 * thin_sss);
 	float rim_a = 0.24 * (0.7 + 0.3 * det.a) * (1.0 - sweat * 0.35);
@@ -209,10 +209,16 @@ void fragment() {
 	}
 
 	ALBEDO = alb;
-	ROUGHNESS = clamp(mix(rough, min(rough, cc_r), cc * 0.52), 0.025, 0.98);
-	SPECULAR = clamp(spec + cc * 0.18, 0.0, 1.0);
+	ROUGHNESS = clamp(rough, 0.04, 0.98);
+	SPECULAR = clamp(spec, 0.0, 1.0);
+	CLEARCOAT = clamp(cc, 0.0, 0.85);
+	CLEARCOAT_ROUGHNESS = clamp(cc_r, 0.08, 0.55);
 	AO = ao;
-	AO_LIGHT_AFFECT = 0.56;
+	AO_LIGHT_AFFECT = 0.54;
+	SSS_STRENGTH = clamp(smoothstep(0.14, 0.72, thin_sss) * 0.72 * (1.0 - m), 0.0, 0.75);
+	SSS_TRANSMITTANCE_COLOR = vec4(0.84, 0.28, 0.12, 1.0);
+	SSS_TRANSMITTANCE_DEPTH = 0.25;
+	SSS_TRANSMITTANCE_BOOST = 0.28;
 	BACKLIGHT = max(back_col, vec3(0.48, 0.16, 0.065) * sss) * (1.0 - m);
 	RIM = rim_a;
 	RIM_TINT = 0.70;

@@ -52,6 +52,7 @@ const GOC_MAY := [
 
 var che_do: CheDo = CheDo.GOC_DAT_SAN
 var khoa_chuot := false
+@export var tu_dong_an_tro := true
 var khoa_cutscene := false
 
 var _alt_tam_mo := false                  ## true khi đang giữ phím Alt để tạm hiện trỏ chuột bấm HUD
@@ -458,9 +459,12 @@ func chuyen_goc_nhin_1_3() -> void:
 		bat_thu_1_hien_tai()
 
 
-func dat_khoa_chuot(bat: bool, im_lang := false) -> void:
-	var chan_bat: bool = khoa_cutscene or (_san_dua != null and (bool(_san_dua.get("dang_2_nguoi")) or bool(_san_dua.get("chan_dieu_khien_ui"))))
+func dat_khoa_chuot(bat: bool, im_lang := false, luu_tuy_chon := false) -> void:
+	var khong_pc := OS.has_feature("mobile") or OS.get_name() == "Android" or DisplayServer.get_name() == "headless"
+	var chan_bat: bool = khong_pc or khoa_cutscene or (_san_dua != null and (bool(_san_dua.get("dang_2_nguoi")) or bool(_san_dua.get("chan_dieu_khien_ui"))))
 	var target_bat := bat and not chan_bat
+	if luu_tuy_chon and not khong_pc:
+		tu_dong_an_tro = bat
 	var changed := (khoa_chuot != target_bat) or _alt_tam_mo
 	khoa_chuot = target_bat
 	_alt_tam_mo = false
@@ -477,9 +481,22 @@ func dat_khoa_chuot(bat: bool, im_lang := false) -> void:
 		khoa_chuot_doi.emit(khoa_chuot, false)
 		if not im_lang and _san_dua and _san_dua.has_signal("trang_thai_doi"):
 			if khoa_chuot:
-				_san_dua.emit_signal("trang_thai_doi", "Đã TẮT trỏ chuột 360° · Di chuột xoay Lên/Xuống · [Tab]/[Esc] Hiện lại trỏ · Giữ [Alt] bấm HUD")
+				_san_dua.emit_signal("trang_thai_doi", "Đã ẨN trỏ chuột 360° · Di chuột xoay góc nhìn · [Tab]/[Esc] Hiện lại trỏ · Giữ [Alt] bấm HUD")
 			else:
-				_san_dua.emit_signal("trang_thai_doi", "Đã HIỆN lại trỏ chuột · Bấm [Tab] bất cứ lúc nào để tắt trỏ & xoay 360°")
+				_san_dua.emit_signal("trang_thai_doi", "Đã HIỆN lại trỏ chuột · Bấm [Tab] hoặc nút [Ẩn trỏ] để ẩn trỏ khi chơi")
+
+
+## Tự động ẩn trỏ chuột khi bắt đầu chơi (vào đua, đi bộ, dắt bò) nếu người chơi đang bật tùy chọn Ẩn trỏ!
+func tu_dong_bat_khoa_chuot() -> void:
+	if not tu_dong_an_tro or khoa_chuot:
+		return
+	if OS.has_feature("mobile") or OS.get_name() == "Android" or DisplayServer.get_name() == "headless":
+		return
+	if not DisplayServer.window_is_focused():
+		return
+	if che_do == CheDo.CHUONG_BO:
+		return
+	dat_khoa_chuot(true, true, false)
 
 
 func _dat_tam_mo_alt(bat: bool) -> void:
@@ -1003,10 +1020,10 @@ func _unhandled_input(e: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 		if kc == KEY_TAB:
-			dat_khoa_chuot(not khoa_chuot)
+			dat_khoa_chuot(not khoa_chuot, false, true)
 			get_viewport().set_input_as_handled()
 		elif kc == KEY_ESCAPE and khoa_chuot:
-			dat_khoa_chuot(false)
+			dat_khoa_chuot(false, false, false)
 			get_viewport().set_input_as_handled()
 		elif kc == KEY_V:
 			chuyen_goc_nhin_1_3()

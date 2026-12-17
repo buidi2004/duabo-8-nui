@@ -90,6 +90,7 @@ var _xuat_phat_hoan_hao := false
 var _cho_ket_qua_sau_outro := false
 var _giu_fp_truoc_cutscene := false
 var _da_bao_vao_san_dat := false
+var vua_dat_bo_len_bua := false
 var _cb_da_noi_height := false
 var _cb_cache: Node3D = null
 var _la_mob_san_cached := -1
@@ -150,15 +151,16 @@ func _ready() -> void:
 			vet_lun.dang_ky(doi_sau.cum_bo, "bo")
 			vet_lun.dang_ky(doi_sau.cum_bua, "bua")
 
-	# ReflectionProbe phủ sân đua giúp bùn ướt, mặt nước & vàng chùa phản chiếu bầu trời/cây thật hơn
+	# ReflectionProbe phủ sân đua (512px trên PC, box_projection -> mặt bùn nước & gốm/vàng phản chiếu rõ cây thốt nốt, cờ & chùa!)
 	_probe = ReflectionProbe.new()
 	_probe.name = "PhanXaSan"
-	_probe.position = Vector3(0, 6.0, 0)
-	_probe.size = Vector3(210.0, 32.0, 115.0)
+	_probe.position = Vector3(0, 6.5, 0)
+	_probe.size = Vector3(220.0, 36.0, 126.0)
 	_probe.max_distance = 1800.0
+	_probe.box_projection = true
 	_probe.update_mode = ReflectionProbe.UPDATE_ONCE
-	_probe.intensity = 0.85
-	_probe.blend_distance = 12.0
+	_probe.intensity = 1.12
+	_probe.blend_distance = 14.0
 	_probe.ambient_mode = ReflectionProbe.AMBIENT_ENVIRONMENT
 	add_child(_probe)
 	# Nướng lại probe sau khi BanDoBayNui dựng xong chùa, cây thốt nốt và vành đai lúa 3D
@@ -217,13 +219,18 @@ func _khoi_tao_cutscene() -> void:
 	var env_node := get_parent().get_node_or_null("WorldEnvironment") as WorldEnvironment if get_parent() else null
 	var cam_attr := (env_node.camera_attributes as CameraAttributesPractical) if env_node else null
 	var cb: Node3D = ban_do.get("chuong_bo") if is_instance_valid(ban_do) else null
-	if is_instance_valid(cb):
-		_ket_noi_chuong_bo(cb)
 	cutscene = CutsceneDienAnh.new()
 	cutscene.name = "CutsceneDienAnh"
 	add_child(cutscene)
 	cutscene.call("khoi_tao", camera, cam_attr, doi_truoc, doi_sau, am_thanh, cb)
 	cutscene.connect("cutscene_ket_thuc", _khi_cutscene_xong)
+	if is_instance_valid(cb):
+		_ket_noi_chuong_bo(cb)
+	elif is_instance_valid(ban_do) and ban_do.has_signal("tai_xong") and not bool(ban_do.get("da_tai_xong")):
+		# Tải theo khung hình (progressive load từ ManHinhTaiGame): tự động nối Chuồng Bò vào Cutscene ngay khi dựng xong!
+		ban_do.connect("tai_xong", func() -> void:
+			lay_chuong_bo()
+		, CONNECT_ONE_SHOT)
 
 
 func dang_cutscene() -> bool:
@@ -247,6 +254,9 @@ func chuyen_bat_cutscene() -> void:
 func _bat_cutscene(kieu: int, vong_idx := 0, pl_thang := true, do_cham := false) -> bool:
 	if not is_instance_valid(cutscene) or dang_2_nguoi or not is_instance_valid(doi_truoc) or not is_instance_valid(doi_sau):
 		return false
+	var cb_sync := lay_chuong_bo()
+	if is_instance_valid(cb_sync) and cutscene.has_method("dat_chuong"):
+		cutscene.call("dat_chuong", cb_sync)
 	_giu_fp_truoc_cutscene = camera != null and camera.has_method("dang_o_thu_1") and bool(camera.call("dang_o_thu_1"))
 	if camera:
 		camera.set("khoa_cutscene", true)
@@ -270,10 +280,14 @@ func _khi_cutscene_xong(kieu_int: int) -> void:
 			_xuat_phat_hoan_hao = false
 			if camera and camera.has_method("dat_che_do_lai"):
 				camera.dat_che_do_lai(true, doi_cua_nguoi_choi(), _giu_fp_truoc_cutscene)
+			if camera and camera.has_method("tu_dong_bat_khoa_chuot"):
+				camera.call_deferred("tu_dong_bat_khoa_chuot")
 			trang_thai_doi.emit("Vào vạch xuất phát so le! Canh chạm THÚC đúng lúc HÂY để xuất phát hoàn hảo!" if _la_mobile_san() else "Vào vạch xuất phát so le! Canh bấm [SPACE] đúng lúc HÂY để xuất phát hoàn hảo!")
 	elif kieu_int == int(CutsceneDienAnh.Kieu.VONG_THA_MINI):
 		if camera and camera.has_method("dat_che_do_lai"):
 			camera.dat_che_do_lai(true, doi_cua_nguoi_choi(), _giu_fp_truoc_cutscene)
+		if camera and camera.has_method("tu_dong_bat_khoa_chuot"):
+			camera.call_deferred("tu_dong_bat_khoa_chuot")
 		trang_thai_doi.emit("VÒNG 2 · VÒNG THẢ QUYẾT ĐỊNH! Mở hết tốc lực — CHẠM BỪA LÀ THẮNG!")
 	elif kieu_int == int(CutsceneDienAnh.Kieu.OUTRO_CHIEN_THANG):
 		if camera and camera.has_method("dat_che_do_lai"):
@@ -300,6 +314,9 @@ func chuyen_tham_quan_chuong_bo() -> void:
 		camera.call("thoat_chuong_bo")
 		trang_thai_doi.emit("Đã quay lại sân đua chính")
 		return
+	if trang_thai_dua == TrangThaiDua.DEM_NGUOC:
+		trang_thai_dua = TrangThaiDua.TU_DO
+		dem_nguoc_t = 0.0
 	if ban_do == null and get_parent():
 		ban_do = get_parent().get_node_or_null("BanDoBayNui")
 	var cb: Node3D = ban_do.get("chuong_bo") if is_instance_valid(ban_do) else null
@@ -530,17 +547,10 @@ func _process(dt: float) -> void:
 		if _probe_delay_frames > 0:
 			_probe_delay_frames -= 1
 			if _probe_delay_frames == 0:
-				if _la_mobile_san():
-					# Mobile Vulkan TBDR: tuyệt đối không bật UPDATE_ALWAYS (tránh warning atlas 256 & 6 pass cubemap thừa!)
-					_probe.update_mode = ReflectionProbe.UPDATE_ONCE
-					_probe_refresh_frames = 0
-				else:
-					_probe.update_mode = ReflectionProbe.UPDATE_ALWAYS
-					_probe_refresh_frames = 1
-		elif _probe_refresh_frames > 0:
-			_probe_refresh_frames -= 1
-			if _probe_refresh_frames == 0:
+				# Luôn giữ UPDATE_ONCE (cho phép atlas 512px sắc gấp 4x trên PC không cảnh báo!): bật lại cờ rebake 1 khung sạch!
+				_probe_refresh_frames = 1 - _probe_refresh_frames
 				_probe.update_mode = ReflectionProbe.UPDATE_ONCE
+				_probe.size = Vector3(220.0 + (0.04 if _probe_refresh_frames == 1 else 0.0), 36.0, 126.0)
 
 	# 1) Truyền vị trí, tốc độ & vector hướng chuẩn hóa (0 cấp phát, 0 uniform dirtying thừa khi cả 2 đội đứng yên!)
 	if _mat_bun != null and is_instance_valid(doi_truoc) and is_instance_valid(doi_sau):
@@ -625,10 +635,10 @@ func _process(dt: float) -> void:
 			elif not vao_san:
 				_da_bao_vao_san_dat = false
 
-	# 2C) Khi đang khám phá / dắt bò ở Chuồng Bò hoặc Chùa Miêu Tiên (không thi đấu thật): giảm tải 2 đôi bò sân đua ở xa >68m (-75% CPU IK + VFX!)
+	# 2C) Khi đang khám phá / dắt bò ở Chuồng Bò hoặc Chùa Miêu Tiên (không thi đấu thật): giảm tải 2 đôi bò sân đua ở xa >62m (-75% CPU IK + VFX!)
 	var co_the_giam_doi := (trang_thai_dua == TrangThaiDua.TU_DO) and (not dang_cs) and (dang_di_bo or chan_dieu_khien_ui)
-	var nguong_doi := 48.0 if la_mob_opt else 96.0
-	var nguong_doi_chay := 66.0 if la_mob_opt else 96.0
+	var nguong_doi := 48.0 if la_mob_opt else 62.0
+	var nguong_doi_chay := 66.0 if la_mob_opt else 76.0
 	for _di in 2:
 		var d_opt: Node3D = doi_truoc if _di == 0 else doi_sau
 		if is_instance_valid(d_opt) and d_opt.has_method("dat_che_do_xa"):
@@ -1286,6 +1296,8 @@ func bat_dau_luot_dua(giu_mua_giai := false, ep_cutscene := false, che_do_ep: in
 	doi_sau.set("do_kho_ai", do_kho_ai)
 	doi_truoc.dat_lai_xuat_phat(true)
 	doi_sau.dat_lai_xuat_phat(true)
+	var bo_qua_cs_vi_vua_dat := vua_dat_bo_len_bua and not ep_cutscene
+	vua_dat_bo_len_bua = false
 	var cb_rst := lay_chuong_bo()
 	if is_instance_valid(cb_rst) and cb_rst.has_method("dat_lai_ve_chuong"):
 		cb_rst.call("dat_lai_ve_chuong")
@@ -1308,10 +1320,12 @@ func bat_dau_luot_dua(giu_mua_giai := false, ep_cutscene := false, che_do_ep: in
 	var giu_fp := camera != null and camera.has_method("dang_o_thu_1") and bool(camera.call("dang_o_thu_1"))
 	if camera and camera.has_method("dat_che_do_lai"):
 		camera.dat_che_do_lai(true, doi_cua_nguoi_choi(), giu_fp)
-	if (ep_cutscene or bat_cutscene) and is_instance_valid(cutscene):
+	if (ep_cutscene or (bat_cutscene and not bo_qua_cs_vi_vua_dat)) and is_instance_valid(cutscene):
 		var v_i := int(mua_giai.get("chang_hien_tai")) if (che_do_choi == CheDoChoi.MUA_GIAI and is_instance_valid(mua_giai)) else do_kho_ai
 		_bat_cutscene(int(CutsceneDienAnh.Kieu.INTRO_TRAN_DAU), v_i)
 	else:
+		if camera and camera.has_method("tu_dong_bat_khoa_chuot"):
+			camera.call_deferred("tu_dong_bat_khoa_chuot")
 		trang_thai_doi.emit("Vào vạch xuất phát so le! Canh chạm THÚC sát lúc HÂY để xuất phát hoàn hảo!" if _la_mobile_san() else "Vào vạch xuất phát so le! Canh bấm [SPACE] sát lúc HÂY để xuất phát hoàn hảo!")
 
 
@@ -1598,6 +1612,8 @@ func xuong_bo_di_map() -> void:
 			camera.bat_thu_1_di_bo(nguoi_choi)
 		elif camera.has_method("bat_thu_3_di_bo"):
 			camera.bat_thu_3_di_bo(nguoi_choi, yaw_w)
+		if camera.has_method("tu_dong_bat_khoa_chuot"):
+			camera.call_deferred("tu_dong_bat_khoa_chuot")
 	trang_thai_doi.emit("Đã xuống bừa đi bộ! Dùng cần gạt đi dạo · Chạm ĐÁNH GẬY, GÓC NHÌN hoặc LÊN BỪA" if _la_mobile_san() else "Đã xuống bừa! WASD đi bộ · [Q / Click] Đánh xà-lul · [V] Góc Thứ 1/Thứ 3 · [E] lên lại bừa")
 
 
@@ -1640,8 +1656,10 @@ func len_bua_lai(bat_lai := true) -> void:
 	if camera and camera.has_method("dat_che_do_lai"):
 		camera.dat_che_do_lai(bat_lai, doi_ban, giu_fp)
 	if chuyen_bo_tu_chuong:
-		trang_thai_doi.emit("★ Đã lên bừa đôi bò bạn vừa dắt xuống sân! Chạm THÚC chạy · hoặc ĐUA 2 vòng!" if _la_mobile_san() else "★ Đã lên bừa đôi bò bạn vừa dắt xuống sân! [SPACE] Thúc bò chạy · [G] Bắt đầu đua 2 vòng!")
+		vua_dat_bo_len_bua = true
+		trang_thai_doi.emit("★ Đã lên bừa đôi bò bạn vừa dắt xuống sân! Chạm KHAI CUỘC ĐUA 2 VÒNG hoặc kéo cần chạy thử!" if _la_mobile_san() else "★ Đã lên bừa đôi bò bạn vừa dắt xuống sân! Bấm [G] Khai cuộc Đua 2 Vòng ngay hoặc [SPACE] chạy thử!")
 	else:
+		vua_dat_bo_len_bua = false
 		trang_thai_doi.emit("Đã lên bừa cầm cương! Kéo cần gạt rẽ · Chạm THÚC tăng tốc · Giữ GHÌM khi ôm cua" if _la_mobile_san() else "Đã lên bừa cầm cương! ([V] Góc Thứ 1/Thứ 3 · Space thúc bò · A/D rẽ · S ghìm)")
 
 
@@ -1739,6 +1757,8 @@ func dich_chuyen_nhanh(id_diem: String) -> void:
 			camera.bat_thu_1_di_bo(nguoi_choi)
 		elif camera.has_method("bat_thu_3_di_bo"):
 			camera.bat_thu_3_di_bo(nguoi_choi, yaw_w)
+		if camera.has_method("tu_dong_bat_khoa_chuot"):
+			camera.call_deferred("tu_dong_bat_khoa_chuot")
 	trang_thai_doi.emit("Đã đến: %s" % ten_diem)
 
 
@@ -1781,6 +1801,8 @@ func lay_chuong_bo() -> Node3D:
 func _ket_noi_chuong_bo(cb: Node3D) -> void:
 	if not is_instance_valid(cb):
 		return
+	if is_instance_valid(cutscene) and cutscene.has_method("dat_chuong"):
+		cutscene.call("dat_chuong", cb)
 	if is_instance_valid(nguoi_choi) and nguoi_choi.has_method("lay_do_cao_mat_dat"):
 		cb.set("lay_cao_dat", Callable(nguoi_choi, "lay_do_cao_mat_dat"))
 		_cb_da_noi_height = true
@@ -1840,6 +1862,8 @@ func bat_dau_dat_bo_chuong() -> bool:
 			camera.bat_thu_1_di_bo(nguoi_choi)
 		elif camera.has_method("bat_thu_3_di_bo"):
 			camera.bat_thu_3_di_bo(nguoi_choi, nguoi_choi.rotation.y)
+		if camera.has_method("tu_dong_bat_khoa_chuot"):
+			camera.call_deferred("tu_dong_bat_khoa_chuot")
 	if cb.call("bat_dau_nguoi_dat", nguoi_choi, self):
 		if nguoi_choi.has_method("dat_trang_thai_dat_bo"):
 			nguoi_choi.call("dat_trang_thai_dat_bo", true, cb)

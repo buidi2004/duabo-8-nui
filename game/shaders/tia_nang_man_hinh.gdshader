@@ -28,8 +28,8 @@ void fragment() {
 	vec2 ray_out = SCREEN_UV - sun_uv;
 	vec2 d_corr = ray_out * aspect_v;
 	float r2 = dot(d_corr, d_corr);
-	// Hình tròn vật lý bán kính ~0.96 chiều cao khung hình để tia quạt vươn dài từ tán thốt nốt xuống mặt ruộng!
-	const float MAX_R2 = 0.92;
+	// Hình tròn vật lý bán kính ~0.88 chiều cao khung hình (cắt sớm 18% góc xa 16:9 gần như vô hình -> giảm đọc depth!)
+	const float MAX_R2 = 0.78;
 	if (r2 > MAX_R2) {
 		discard;
 	}
@@ -51,13 +51,13 @@ void fragment() {
 	}
 
 	float r = sqrt(r2);
-	float radial_falloff = smoothstep(0.96, 0.08, r) * smoothstep(0.015, 0.072, r);
+	float radial_falloff = smoothstep(0.88, 0.08, r) * smoothstep(0.015, 0.072, r);
 	float lower_air = mix(0.16, 1.0, smoothstep(sun_uv.y - 0.08, sun_uv.y + 0.11, SCREEN_UV.y));
 	if (radial_falloff * lower_air * cuong_do <= 0.002) {
 		discard;
 	}
 
-	int n_samples = clamp(so_mau, 10, 28);
+	int n_samples = clamp(so_mau, 8, 22);
 	float inv_n = 1.0 / float(n_samples);
 	// Dừng ở t = 0.90 (trước điểm đích 10%) để chính mặt đất không tự che bóng tia nắng chiếu tới nó!
 	float span = 0.90 - t_start;

@@ -87,6 +87,9 @@ var dang_dat_bo := false
 var chuong_dat: Node3D = null
 var _lead_blend := 0.0
 var _lead_dir_loc_s := Vector3(-0.30, -0.38, 0.86)
+var _lead_uL_s := Vector3(-0.26, -0.88, 0.24)
+var _lead_fL_s := Vector3(-0.18, -0.34, 0.78)
+var _lead_arm_init := false
 var ui_di_chuyen_w := Vector2.ZERO ## vector hướng đi thế giới (x, z) tùy chọn cho điều khiển tự động / kiểm thử!
 var ui_stick := Vector2.ZERO        ## cần gạt ảo cảm ứng tương đối theo Camera (x = phải, y = tiến tới!)
 
@@ -181,10 +184,26 @@ var _foot_pinned := [false, false]
 var _prev_foot_stance := [false, false]
 var _foot_pin_w := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
 var _foot_liftoff_loc := PackedVector3Array([Vector3(-0.140, 0.0686, -0.025), Vector3(0.140, 0.0686, 0.035)])
+var _foot_liftoff_lift := PackedFloat32Array([0.0, 0.0])
 var _last_ground_tgt := PackedVector3Array([Vector3(-0.140, 0.0686, -0.025), Vector3(0.140, 0.0686, 0.035)])
 var _last_ground_fp := PackedFloat32Array([0.0, 0.0])
 var _last_ground_tb := PackedFloat32Array([0.0, 0.0])
 var _foot_tgts_buf := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
+var _foot_out_loc := PackedVector3Array([Vector3(-0.140, 0.0686, -0.025), Vector3(0.140, 0.0686, 0.035)])
+var _foot_out_init := false
+var _arm_cur_init := false
+var _uL_cur := Vector3(-0.14, -0.92, 0.02)
+var _fL_cur := Vector3(-0.06, -0.88, -0.24)
+var _uR_cur := Vector3(0.24, -0.90, -0.02)
+var _fR_cur := Vector3(0.28, -0.84, -0.28)
+var _aimR_cur := Vector3(0.32, 0.04, -0.94)
+var _poleL_cur := Vector3(-0.84, -0.38, 0.38)
+var _poleR_cur := Vector3(0.84, -0.38, 0.38)
+var _clavL_cur := Vector3.ZERO
+var _clavR_cur := Vector3.ZERO
+var _supL_cur := -0.9773844
+var _farm_roll_R := 0.9773844
+var _farm_roll_init := false
 var _foot_fp_buf := PackedFloat32Array([0.0, 0.0])
 var _foot_roll_buf := PackedFloat32Array([0.0, 0.0])
 var _foot_tb_buf := PackedFloat32Array([0.0, 0.0])
@@ -337,7 +356,8 @@ func _dung_nhan_vat() -> void:
 	mesh_mi.skeleton = NodePath("..")
 	mesh_mi.extra_cull_margin = 1.2
 	var mob_pl := OS.has_feature("mobile") or OS.get_name() == "Android" or str(RenderingServer.get_current_rendering_method()) in ["mobile", "gl_compatibility"]
-	mesh_mi.lod_bias = 0.40 if mob_pl else 0.62
+	# Giữ lưới mịn quanh mặt/bàn tay/khớp vai/khuỷu/cổ tay/gối cho nhân vật người chơi chính ở cận cảnh 3rd-person & dắt bò!
+	mesh_mi.lod_bias = 0.72 if mob_pl else 0.92
 	var m_nai_b: ArrayMesh = DoiBo.lay_mesh_bong_nai_chung()
 	if m_nai_b != null and m_nai_b.get_surface_count() > 0:
 		var mb_pl := MeshInstance3D.new()
@@ -367,6 +387,8 @@ func _dung_nhan_vat() -> void:
 	_att_hand_R.name = "GanTayPhai"
 	skel.add_child(_att_hand_R)
 	_att_hand_R.bone_name = "hand_R"
+	if _id_h_R >= 0:
+		_att_hand_R.bone_idx = _id_h_R
 	_xa_lul = _tao_cay_xa_lul()
 	var ax_y := _grip_axis_R.normalized()
 	var ref_v := Vector3.UP if absf(ax_y.dot(Vector3.UP)) < 0.92 else Vector3.RIGHT
@@ -550,6 +572,11 @@ func _reset_foot_pins() -> void:
 	_foot_liftoff_loc[1] = Vector3(0.140, _ankle_h, 0.035)
 	_last_ground_tgt[0] = Vector3(-0.140, _ankle_h, -0.025)
 	_last_ground_tgt[1] = Vector3(0.140, _ankle_h, 0.035)
+	_foot_out_loc[0] = Vector3(-0.140, _ankle_h, -0.025)
+	_foot_out_loc[1] = Vector3(0.140, _ankle_h, 0.035)
+	_foot_out_init = false
+	_arm_cur_init = false
+	_farm_roll_init = false
 	_last_ground_fp[0] = 0.0
 	_last_ground_fp[1] = 0.0
 	_last_ground_tb[0] = 0.0
@@ -1591,18 +1618,18 @@ static func _chu_ky_chan(p: float, duty: float, run_f: float, mud_f: float) -> V
 	var s_exp := lerpf(lerpf(1.0, 0.90, mud_f), 1.48, run_f)
 	var s_shape := pow(s, s_exp)
 	var s_ease := s_shape * s_shape * (3.0 - 2.0 * s_shape)
-	# Quét chân ngược chủ động (active paw-back) 44% cuối pha vung khi chạy nước rút: vượt mạnh về trước nâng gối cao rồi giật ngược khớp tốc độ đất!
-	var pb_u := clampf((s - 0.52) / 0.48, 0.0, 1.0)
-	var paw_over := sin(pb_u * PI) * 0.40 * run_f
+	# Quét chân ngược chủ động (active paw-back) mượt ở nửa cuối pha vung khi chạy nước rút: vượt tới nâng gối rồi hạ êm đúng điểm tiếp đất!
+	var pb_u := clampf((s - 0.50) / 0.50, 0.0, 1.0)
+	var paw_over := sin(pb_u * PI) * 0.24 * run_f
 	var u_z := -1.0 + 2.0 * s_ease + paw_over
 
-	# Quỹ đạo nâng chân 2 chế độ:
+	# Quỹ đạo nâng chân 2 chế độ (hạ êm từ s=0.66..1.0 xóa hoàn toàn cú đập gối 1 khung hình khi tiếp đất!):
 	# - Đi bộ: vòm thấp gọn gàng (cao rõ khi lội bùn).
-	# - Chạy: 2 thùy rõ nét — đá gót thu chân cao ở đầu pha vung (s ~ 0.26) nối mượt sang nâng gối trước cao ~75-82° (s ~ 0.66)!
+	# - Chạy: 2 thùy rõ nét — đá gót thu chân cao (s ~ 0.26) nối mượt sang nâng gối trước cao (s ~ 0.62) rồi hạ đàn hồi chạm đất!
 	var walk_lift := pow(sin(PI * clampf(pow(s, lerpf(0.84, 0.78, mud_f)), 0.0, 1.0)), lerpf(1.20, 0.82, mud_f))
-	var heel_kick := exp(-pow((s - 0.26) / 0.21, 2.0)) * 1.00 * smoothstep(0.0, 0.11, s)
-	var knee_carry := exp(-pow((s - 0.66) / 0.22, 2.0)) * 0.94 * (1.0 - smoothstep(0.86, 1.0, s))
-	var run_lift := clampf(maxf(heel_kick, knee_carry) * (1.0 - smoothstep(0.91, 1.0, s)), 0.0, 1.0)
+	var heel_kick := exp(-pow((s - 0.26) / 0.21, 2.0)) * 0.96 * smoothstep(0.0, 0.12, s)
+	var knee_carry := exp(-pow((s - 0.62) / 0.22, 2.0)) * 0.92 * (1.0 - smoothstep(0.68, 1.0, s))
+	var run_lift := clampf(maxf(heel_kick, knee_carry) * (1.0 - smoothstep(0.76, 1.0, s)), 0.0, 1.0)
 	var lift := lerpf(walk_lift, run_lift, run_f)
 
 	# Góc cổ chân pha vung: duỗi mũi sau đẩy -> gập mu chân tránh quẹt đất (lội bùn thả nhẹ mũi chân tự nhiên!) -> vào đúng góc tiếp đất!
@@ -1640,10 +1667,10 @@ func _giai_ik_chan(side: float, hips_pos: Vector3, hips_q: Quaternion, target_an
 
 	var H := hips_pos + hips_q * thigh_off
 	var D := target_ankle - H
-	# Giảm chấn mềm tanh ở 2% cuối tầm với -> xóa hoàn toàn giật đầu gối ("knee-pop") mà KHÔNG kéo trượt bàn chân đang ghim!
+	# Giảm chấn mềm tanh ở 4% cuối tầm với (giữ độ chùng sinh học ~14-18° chống khóa cứng đầu gối -> xóa hoàn toàn bật khớp gối knee-pop mà 0% trượt chân!)
 	var l_sum := _len_thigh + _len_shin
-	var soft_r := l_sum * 0.980
-	var hard_r := l_sum * 0.995
+	var soft_r := l_sum * 0.955
+	var hard_r := l_sum * 0.984
 	var min_reach := absf(_len_thigh - _len_shin) + 0.14
 	var d_sq := D.length_squared()
 	var raw_d := sqrt(d_sq)
@@ -1680,7 +1707,7 @@ func _giai_ik_chan(side: float, hips_pos: Vector3, hips_q: Quaternion, target_an
 
 
 ## Định hướng cánh tay CHỐNG XOẮN TRỤC (_basis_tu_truc) + đòn vai (clavicle) động theo nhịp đánh tay & hít thở!
-func _dat_canh_tay(side: float, u_dir_target: Vector3, f_dir_target: Vector3, q_chest: Quaternion, hand_eul := Vector3.ZERO, aim_stick_dir := Vector3.ZERO, strike_lift := 0.0, clav_eul := Vector3.ZERO, custom_pole := Vector3.ZERO, sup_override := 999.0) -> void:
+func _dat_canh_tay(side: float, u_dir_target: Vector3, f_dir_target: Vector3, q_chest: Quaternion, hand_eul := Vector3.ZERO, aim_stick_dir := Vector3.ZERO, strike_lift := 0.0, clav_eul := Vector3.ZERO, custom_pole := Vector3.ZERO, sup_override := 999.0, sdt := 0.0) -> void:
 	var is_l := side < 0.0
 	var id_cl := _id_cl_L if is_l else _id_cl_R
 	var id_u := _id_u_L if is_l else _id_u_R
@@ -1706,22 +1733,43 @@ func _dat_canh_tay(side: float, u_dir_target: Vector3, f_dir_target: Vector3, q_
 	var q_u_w := (tgt_u_b * (_rest_u_inv_L if is_l else _rest_u_inv_R)).get_rotation_quaternion()
 	skel.set_bone_pose_rotation(id_u, q_par.inverse() * q_u_w)
 
-	var tgt_f_b := _basis_tu_truc(f_t, pole_use)
+	# Chống suy biến gần cực khuỷu khi cẳng tay quét nhanh ngang trục +X (vd: từ giơ cao ăn mừng hạ xuống lấy đà vung gậy!)
+	var pole_f := pole_use
+	var dfp := absf(f_t.dot(pole_f))
+	if dfp > 0.72:
+		var safe_p := Vector3(side * 0.25, -0.82, 0.52).normalized()
+		pole_f = pole_f.lerp(safe_p, smoothstep(0.72, 0.94, dfp)).normalized()
+	var tgt_f_b := _basis_tu_truc(f_t, pole_f)
 	var q_f_w := (tgt_f_b * (_rest_f_inv_L if is_l else _rest_f_inv_R)).get_rotation_quaternion()
 	if id_h >= 0 and side > 0.0 and aim_stick_dir.length_squared() > 1e-4:
 		var aim_n := aim_stick_dir.normalized()
 		var grip_ax := _grip_axis_R.normalized()
 		var f_axis := f_t
-		# Bù góc sấp rest pose +56° của MakeHuman về lòng bàn tay trung tính trước khi xoay ngắm gậy -> cây xà-lul mở ngoài (+X) tự nhiên, không chạm kẹp sớm!
+		# Bảo vệ nón cầm giải phẫu khi cầm di chuyển thường (tránh aim trùng trục cẳng tay gây đảo cực ±180° & bão hòa cổ tay!)
+		if not _danh_dang_chay:
+			var d_fa := f_axis.dot(aim_n)
+			if d_fa > 0.56:
+				var ap := aim_n - f_axis * d_fa
+				if ap.length_squared() < 1e-4:
+					ap = Vector3.UP - f_axis * f_axis.y
+				aim_n = (f_axis * 0.56 + ap.normalized() * 0.8285).normalized()
+		# Bù góc sấp rest pose +56° của MakeHuman về lòng bàn tay trung tính, kẹp biên giải phẫu thực & lọc liên tục (0 đảo cực 140°!)
 		var q_f_base := Quaternion(f_axis, deg_to_rad(56.0)) * q_f_w
 		var g0 := q_f_base * grip_ax
 		var g_perp := g0 - f_axis * g0.dot(f_axis)
 		var a_perp := aim_n - f_axis * aim_n.dot(f_axis)
 		var roll_ang := 0.0
 		if g_perp.length_squared() > 1e-4 and a_perp.length_squared() > 1e-4:
-			roll_ang = clampf(atan2(f_axis.dot(g_perp.normalized().cross(a_perp.normalized())), g_perp.normalized().dot(a_perp.normalized())), deg_to_rad(-100.0), deg_to_rad(100.0))
-		var tot_roll := deg_to_rad(56.0) + roll_ang
-		# Chia xoay cẳng tay phải 30% khuỷu + 70% forearm_twist_R (0 xoắn kẹo khuỷu!) & kẹp cổ tay giải phẫu <= 34°!
+			roll_ang = atan2(f_axis.dot(g_perp.normalized().cross(a_perp.normalized())), g_perp.normalized().dot(a_perp.normalized()))
+		var raw_tot_roll := clampf(deg_to_rad(56.0) + roll_ang, deg_to_rad(-48.0), deg_to_rad(106.0))
+		if not _farm_roll_init or sdt <= 0.0:
+			_farm_roll_R = raw_tot_roll
+			_farm_roll_init = true
+		else:
+			var r_rate := 28.0 if _danh_dang_chay else 20.0
+			_farm_roll_R = clampf(lerpf(_farm_roll_R, raw_tot_roll, 1.0 - exp(-sdt * r_rate)), deg_to_rad(-48.0), deg_to_rad(106.0))
+		var tot_roll := _farm_roll_R
+		# Chia xoay cẳng tay phải 30% khuỷu + 70% forearm_twist_R (<= 74° giải phẫu, 0 xoắn kẹo khuỷu!) & kẹp cổ tay <= 34°!
 		if id_tw >= 0:
 			var q_f_el := Quaternion(f_axis, tot_roll * 0.30) * q_f_w
 			var q_f_full := Quaternion(f_axis, tot_roll) * q_f_w
@@ -1829,9 +1877,9 @@ func _cap_nhat_hoat_anh(dt: float) -> void:
 	# Chạy nước rút lệch vùng trụ về sau +6.5cm (chạm đất gần trọng tâm chống phanh, đẩy duỗi hông ra sau +15..20°!)
 	var stance_z_bias := 0.065 * run_f * move_f
 	var z_td_nom := -half_stance + stance_z_bias
-	# Độ nâng chân theo chế độ: đi bộ gọn ~10.5cm | cúi rón rén ~8.5cm | lội bùn nhấc cao ~24.5cm | chạy đá gót + nâng gối cao ~46cm!
+	# Độ nâng chân theo chế độ: đi bộ gọn ~10.5cm | cúi rón rén ~8.5cm | lội bùn nhấc cao ~24.5cm | chạy bộ Bảy Núi chân trần ~36.5cm (êm mượt, 0 bật gối!)
 	var lift_walk := lerpf(lerpf(0.105, 0.085, cui_f), 0.245, mud_f)
-	var lift_run := lerpf(0.460, 0.390, mud_f)
+	var lift_run := lerpf(0.365, 0.335, mud_f)
 	var lift_h := lerpf(lift_walk, lift_run, run_f) * move_f
 	var use_pin := is_inside_tree() and dang_tren_dat and toc_do_ngang > 0.16 and move_f > 0.15
 
@@ -1873,16 +1921,20 @@ func _cap_nhat_hoat_anh(dt: float) -> void:
 			if use_pin:
 				var stance_now := st.w > 0.5
 				if stance_now and not _prev_foot_stance[side_i]:
-					# Tiếp đất thực sự đầu pha trụ -> khóa đúng vị trí bước chạm đất (z_td_nom)
-					var td_fl := _lay_san_cuc_bo(foot_x, z_td_nom)
-					var td_loc := Vector3(foot_x, td_fl + _ankle_h, z_td_nom)
+					# Tiếp đất thực sự đầu pha trụ -> khóa tại đúng vị trí chân đang hạ tới (trộn mềm với z_td_nom -> 0mm giật tiếp đất!)
+					var td_z := clampf(lerpf(_last_ground_tgt[side_i].z, z_td_nom, 0.35), z_td_nom - 0.14, z_td_nom + 0.14)
+					var td_fl := _lay_san_cuc_bo(foot_x, td_z)
+					var td_loc := Vector3(foot_x, td_fl + _ankle_h, td_z)
 					_foot_pin_w[side_i] = to_global(td_loc)
 					_foot_pinned[side_i] = true
 					td_evt = true
 				elif stance_now and not _foot_pinned[side_i]:
-					# Bật pin giữa pha trụ (ví dụ từ đứng yên bắt đầu đi) -> khóa tại nom_z hiện tại, 0 giật!
-					var cur_loc := Vector3(foot_x, fl_y + _ankle_h, nom_z)
-					_foot_pin_w[side_i] = to_global(cur_loc)
+					# Bật pin giữa pha trụ (ví dụ từ đứng yên bắt đầu đi) -> khóa TẠI ĐÚNG VỊ TRÍ CHÂN HIỆN TẠI, 0mm trượt giật!
+					var prev_p := _last_ground_tgt[side_i]
+					var cur_x := clampf(prev_p.x, foot_x - 0.16, foot_x + 0.16)
+					var cur_z := clampf(prev_p.z, -0.45, 0.45)
+					var cur_fl := _lay_san_cuc_bo(cur_x, cur_z)
+					_foot_pin_w[side_i] = to_global(Vector3(cur_x, cur_fl + _ankle_h, cur_z))
 					_foot_pinned[side_i] = true
 				if stance_now and _foot_pinned[side_i]:
 					var pin_loc := to_local(_foot_pin_w[side_i])
@@ -1891,24 +1943,27 @@ func _cap_nhat_hoat_anh(dt: float) -> void:
 					if pin_dist > 0.64:
 						# Kẹp trượt mềm trên vòng biên 0.64m thay vì nhảy tức thời -> 0 giật chân khi quay ngoắt 180° / va chạm!
 						var clamped_v := pin_off * (0.64 / pin_dist)
-						pin_loc.x = lerpf(foot_x + clamped_v.x, foot_x, 0.25)
-						pin_loc.z = lerpf(clamped_v.y, nom_z, 0.25)
+						pin_loc.x = lerpf(foot_x + clamped_v.x, foot_x, 0.18)
+						pin_loc.z = lerpf(clamped_v.y, nom_z, 0.18)
 						_foot_pin_w[side_i] = to_global(pin_loc)
 					var pin_fl := _lay_san_cuc_bo(pin_loc.x, pin_loc.z)
 					floor_ys[side_i] = pin_fl
 					g_tgt = Vector3(clampf(pin_loc.x, foot_x - 0.18, foot_x + 0.18), pin_fl + _ankle_h + ankle_heel_lift, pin_loc.z)
 					_foot_liftoff_loc[side_i] = g_tgt
+					_foot_liftoff_lift[side_i] = ankle_heel_lift
 				else:
 					if _prev_foot_stance[side_i]:
 						lo_evt = true
 					_foot_pinned[side_i] = false
-					var s_sw := clampf((st.x + 1.0) * 0.5, 0.0, 1.42)
+					var s_sw := clampf((st.x + 1.0) * 0.5, 0.0, 1.24)
 					var z_start := clampf(_foot_liftoff_loc[side_i].z, -0.48, 0.54)
 					var z_goal := z_td_nom
 					var cur_z := z_start + (z_goal - z_start) * s_sw
 					var sw_fl := _lay_san_cuc_bo(foot_x, cur_z)
 					floor_ys[side_i] = sw_fl
-					g_tgt = Vector3(foot_x, sw_fl + _ankle_h + st.y * lift_h, cur_z)
+					# Nối liên tục độ nâng mũi chân lúc rời đất (Toe-Off) sang vòng nâng pha vung -> xóa hoàn toàn hụt gót 7cm & bật gối 46°!
+					var lo_carry := _foot_liftoff_lift[side_i] * (1.0 - smoothstep(0.0, 0.22, s_sw))
+					g_tgt = Vector3(foot_x, sw_fl + _ankle_h + maxf(st.y * lift_h, lo_carry), cur_z)
 				_prev_foot_stance[side_i] = stance_now
 			else:
 				_foot_pinned[side_i] = false
@@ -1956,6 +2011,24 @@ func _cap_nhat_hoat_anh(dt: float) -> void:
 			air_tb = -0.06
 
 		var tgt := g_tgt.lerp(air_tgt, _air_blend)
+		# Giới hạn vận tốc chuyển đổi cổ chân trên pha vung / chuyển trạng thái (xóa hoàn toàn bật gối 34-64° mà vẫn giữ 0mm trượt pha trụ!)
+		if not _foot_out_init or sdt <= 0.0:
+			_foot_out_loc[side_i] = tgt
+		else:
+			var pinned_clean: bool = is_stance and use_pin and _foot_pinned[side_i] and (not _just_landed) and _air_blend < 0.05
+			if pinned_clean:
+				# Pha trụ đang ghim: khóa tuyệt đối XZ (0% trượt!), chỉ giới hạn bậc nhảy Y nếu có
+				var prev_y := _foot_out_loc[side_i].y
+				var dy := clampf(tgt.y - prev_y, -0.075, 0.075)
+				tgt.y = prev_y + dy
+				_foot_out_loc[side_i] = tgt
+			else:
+				var max_step := lerpf(0.085, 0.135, maxf(run_f, _air_blend)) * (sdt / (1.0 / 60.0))
+				var delta_ft := tgt - _foot_out_loc[side_i]
+				var dlen := delta_ft.length()
+				if dlen > max_step and dlen > 1e-5:
+					tgt = _foot_out_loc[side_i] + delta_ft * (max_step / dlen)
+				_foot_out_loc[side_i] = tgt
 		var out_fp := lerpf(fp, air_fp, _air_blend)
 		var out_tb := lerpf(tb, air_tb, _air_blend)
 		var out_roll := 0.0
@@ -1986,6 +2059,7 @@ func _cap_nhat_hoat_anh(dt: float) -> void:
 		foot_impact[side_i] = imp if td_any else 0.0
 		if dang_loi_bun and (td_any or lo_evt) and (toc_do_ngang > 0.30 or _just_landed):
 			_phat_tia_bun_chan(f_w, clampf(imp if td_any else move_f * 0.55, 0.25, 1.25), not td_any)
+	_foot_out_init = true
 
 	# 3) Trọng tâm hông & xương chậu 3 mặt phẳng ĐÚNG PHA & ĐÚNG DẤU GIẢI PHẪU:
 	# - sup_ang = 0 tại giữa pha trụ chân TRÁI -> cos(sup_ang) = +1 | PI tại giữa pha trụ chân PHẢI -> cos(sup_ang) = -1!
@@ -2158,6 +2232,12 @@ func _cap_nhat_hoat_anh(dt: float) -> void:
 			var run_focus := lerpf(1.0, 0.24, run_f)
 			tgt_gaze_yaw = clampf(tgt_gaze_yaw + dy * 0.48 * front_fade * run_focus, -0.52, 0.52)
 			tgt_gaze_pitch = clampf(cam_pitch_now * 0.42 * run_focus, -0.26, 0.24) * (0.35 + 0.65 * front_fade)
+		# Khi đang dắt đôi bò phía sau: thỉnh thoảng liếc vai trái trông chừng đôi bò & phản xạ ngoái nhìn nhẹ khi dây căng!
+		if _lead_blend > 0.15 and is_instance_valid(chuong_dat) and chuong_dat.has_method("lay_do_cang_day"):
+			var rten_g: float = clampf(float(chuong_dat.call("lay_do_cang_day")), 0.0, 1.0)
+			var check_ox := smoothstep(0.62, 0.92, sin(_t * 1.15)) * 0.34 + smoothstep(0.45, 0.90, rten_g) * 0.30
+			tgt_gaze_yaw = lerpf(tgt_gaze_yaw, clampf(0.44 + _lead_dir_loc_s.x * 0.18, 0.24, 0.58), clampf(check_ox, 0.0, 0.68) * _lead_blend)
+			tgt_gaze_pitch = lerpf(tgt_gaze_pitch, -0.06, clampf(check_ox, 0.0, 0.55) * _lead_blend)
 
 	var k_head := 1.0 if sdt <= 0.0 else _ek_85
 	var k_eye := 1.0 if sdt <= 0.0 else _ek_180
@@ -2213,9 +2293,11 @@ func _cap_nhat_hoat_anh(dt: float) -> void:
 	var uL_final := uL_g.lerp(uL_air, _air_blend)
 	var fL_final := fL_g.lerp(fL_air, _air_blend)
 
-	# Tư thế tay trái cầm & kéo dây mũi dắt đôi bò (hướng mượt theo phương sợi dây thực & căng dần theo lực kéo!)
+	# Tư thế tay trái cầm & kéo dây mũi dắt đôi bò (hòa trộn C1 liên tục theo 360° + lọc mũ + cực khuỷu chống xoắn -> 0° giật khớp vai/khuỷu!)
 	var tgt_lb := 1.0 if (dang_dat_bo and is_instance_valid(chuong_dat)) else 0.0
 	_lead_blend = lerpf(_lead_blend, tgt_lb, 1.0 if sdt <= 0.0 else (1.0 - exp(-sdt * 9.5)))
+	var pole_L_cc := Vector3.ZERO
+	var sup_L_cc := 999.0
 	if _lead_blend > 0.005 and is_instance_valid(chuong_dat) and chuong_dat.has_method("lay_diem_mui_trung_tam_world"):
 		var nose_w2: Vector3 = chuong_dat.call("lay_diem_mui_trung_tam_world")
 		var rope_ten: float = clampf(float(chuong_dat.call("lay_do_cang_day")), 0.0, 1.0)
@@ -2224,36 +2306,45 @@ func _cap_nhat_hoat_anh(dt: float) -> void:
 		if to_nose_w.length_squared() > 1e-4:
 			var dir_loc := (global_basis.inverse() * to_nose_w).normalized()
 			_lead_dir_loc_s = _lead_dir_loc_s.lerp(dir_loc, 1.0 if sdt <= 0.0 else (1.0 - exp(-sdt * 12.0))).normalized()
-		var uL_lead: Vector3
-		var fL_lead: Vector3
-		if _lead_dir_loc_s.z >= -0.08:
-			# Khuỷu tay trái gập tự nhiên ~125°-140° (vai buông dọc xuống, cẳng tay đưa ngang-ra sau cầm dây + lắc nhẹ theo bước đi!)
-			var stride_arm := arm_wave * 0.085
-			uL_lead = Vector3(
-				clampf(_lead_dir_loc_s.x * 0.30 - 0.24, -0.46, -0.14),
-				lerpf(-0.92, -0.82, rope_ten),
-				clampf(_lead_dir_loc_s.z * lerpf(0.18, 0.34, rope_ten) + stride_arm, -0.08, 0.40)
-			).normalized()
-			fL_lead = Vector3(
-				clampf(_lead_dir_loc_s.x * 0.56 - 0.14, -0.60, 0.14),
-				lerpf(-0.42, -0.24, rope_ten),
-				clampf(_lead_dir_loc_s.z * lerpf(0.68, 0.88, rope_ten) + stride_arm * 0.6, 0.14, 0.92)
-			).normalized()
+		# Chuyển mượt liên tục từ kéo sau lưng (z > 0.14) sang nắm trước mặt (z < -0.24) bằng smoothstep (khử 100% bậc nhảy 45° tại z = -0.08!)
+		var front_k := smoothstep(0.14, -0.24, _lead_dir_loc_s.z)
+		var stride_arm := arm_wave * 0.085
+		var uL_back := Vector3(
+			clampf(_lead_dir_loc_s.x * 0.30 - 0.24, -0.46, -0.14),
+			lerpf(-0.92, -0.82, rope_ten),
+			clampf(_lead_dir_loc_s.z * lerpf(0.18, 0.34, rope_ten) + stride_arm, -0.10, 0.40)
+		).normalized()
+		var fL_back := Vector3(
+			clampf(_lead_dir_loc_s.x * 0.56 - 0.14, -0.60, 0.14),
+			lerpf(-0.42, -0.24, rope_ten),
+			clampf(_lead_dir_loc_s.z * lerpf(0.68, 0.88, rope_ten) + stride_arm * 0.6, 0.08, 0.92)
+		).normalized()
+		var uL_front := Vector3(
+			clampf(_lead_dir_loc_s.x * 0.46 - 0.20, -0.54, 0.08),
+			-0.74,
+			clampf(_lead_dir_loc_s.z * 0.52, -0.72, 0.06)
+		).normalized()
+		var fL_front := _lead_dir_loc_s.lerp(Vector3(-0.08, -0.24, -0.92), 0.32).normalized()
+		var uL_lead_tgt := uL_back.lerp(uL_front, front_k).normalized()
+		var fL_lead_tgt := fL_back.lerp(fL_front, front_k).normalized()
+		if not _lead_arm_init or sdt <= 0.0:
+			_lead_uL_s = uL_lead_tgt
+			_lead_fL_s = fL_lead_tgt
+			_lead_arm_init = true
 		else:
-			# Người chơi quay mặt lại gần bò -> tay trái giơ tới nắm dây mũi trước mặt
-			uL_lead = Vector3(
-				clampf(_lead_dir_loc_s.x * 0.46 - 0.20, -0.54, 0.10),
-				-0.72,
-				clampf(_lead_dir_loc_s.z * 0.52, -0.72, 0.08)
-			).normalized()
-			fL_lead = _lead_dir_loc_s.lerp(Vector3(-0.08, -0.24, -0.92), 0.32).normalized()
-		uL_final = uL_final.lerp(uL_lead, _lead_blend).normalized()
-		fL_final = fL_final.lerp(fL_lead, _lead_blend).normalized()
+			var k_arm := 1.0 - exp(-sdt * 14.0)
+			_lead_uL_s = _lead_uL_s.lerp(uL_lead_tgt, k_arm).normalized()
+			_lead_fL_s = _lead_fL_s.lerp(fL_lead_tgt, k_arm).normalized()
+		uL_final = uL_final.lerp(_lead_uL_s, _lead_blend).normalized()
+		fL_final = fL_final.lerp(_lead_fL_s, _lead_blend).normalized()
 		clav_L = clav_L.lerp(Vector3(0.0, clampf(_lead_dir_loc_s.z, -0.5, 0.7) * 0.10 * rope_ten, -0.04 * rope_ten - breath), _lead_blend)
-		hand_L_eul = hand_L_eul.lerp(Vector3(-0.12 * rope_ten, 0.08, 0.10), _lead_blend)
-
-	var pole_L_cc := Vector3.ZERO
-	var sup_L_cc := 999.0
+		hand_L_eul = hand_L_eul.lerp(Vector3(-0.04 * rope_ten, 0.03, 0.04), _lead_blend)
+		# Cực khuỷu chống xoắn vai chuẩn giải phẫu khi kéo dây mũi + góc ngửa cẳng tay tự nhiên!
+		var p_lead := Vector3(-0.78, -0.54, 0.30).lerp(Vector3(-0.82, -0.42, 0.36), front_k).normalized()
+		pole_L_cc = Vector3(-0.84, -0.38, 0.38).normalized().lerp(p_lead, _lead_blend).normalized()
+		sup_L_cc = lerpf(deg_to_rad(-56.0), lerpf(deg_to_rad(-44.0), deg_to_rad(-52.0), front_k), _lead_blend)
+	else:
+		_lead_arm_init = false
 	if cui_f > 0.01 and _lead_blend < 0.5:
 		uL_final = uL_final.lerp(Vector3(-0.24, -0.82, -0.34).normalized(), cui_f * 0.55).normalized()
 		fL_final = fL_final.lerp(Vector3(-0.10, -0.44, -0.86).normalized(), cui_f * 0.55).normalized()
@@ -2314,14 +2405,12 @@ func _cap_nhat_hoat_anh(dt: float) -> void:
 		pole_L_cc = Vector3(-0.84, -0.38, 0.38).lerp(pL_cc, cc_env).normalized()
 		sup_L_cc = lerpf(deg_to_rad(-56.0), sup_t, cc_env)
 
-	_dat_canh_tay(-1.0, uL_final, fL_final, q_chest_w, hand_L_eul, Vector3.ZERO, 0.0, clav_L, pole_L_cc, sup_L_cc)
-
-	# Tay phải (cầm cây xà-lul): luôn giữ cổ tay & mũi gậy mở ngoài (+X) hoàn toàn tách biệt khỏi đùi, háng và khăn rằn; chạy gập ~88..95° bơm mạnh!
+	# Tay phải (cầm cây xà-lul): giữ cổ tay thư giãn tự nhiên (wR ~6-18°, 0% chạm kẹp!), chạy nước rút giữ cẳng tay bơm gọn ngang hông/sườn để gậy chĩa tới-lên (0 vung ngang 90°)!
 	var fp_k := 1.0 if an_dau_fp else 0.0
-	var uR_walk := Vector3(0.24 + mud_flare * 1.15 + 0.05 * bwd_R, -0.90 + 0.06 * absf(arm_wave) + 0.12 * mud_f * move_f, -arm_wave * 0.50 - 0.02)
-	var fR_walk := Vector3(0.28 + mud_flare * 0.75 - 0.04 * fwd_R, lerpf(-0.84, -0.50, fwd_R) + 0.54 * mud_f * move_f, -arm_wave * 0.22 - lerpf(0.28, 0.78, fwd_R) - 0.26 * mud_f * move_f)
-	var uR_run := Vector3(0.26 + mud_flare * 0.45 + 0.10 * bwd_R, lerpf(-0.92, -0.44, absf(arm_wave)), -arm_wave * 0.92 + 0.08 * bwd_R - 0.02)
-	var fR_run := Vector3(0.28 + 0.05 * bwd_R + mud_flare * 0.28, 0.12 + 0.58 * fwd_R - 0.90 * bwd_R, -0.95 + 0.36 * fwd_R + 0.42 * bwd_R)
+	var uR_walk := Vector3(0.24 + mud_flare * 1.05 + 0.05 * bwd_R, -0.90 + 0.06 * absf(arm_wave) + 0.10 * mud_f * move_f, -arm_wave * 0.48 - 0.02)
+	var fR_walk := Vector3(0.26 + mud_flare * 0.65 - 0.04 * fwd_R, lerpf(-0.84, -0.52, fwd_R) + 0.42 * mud_f * move_f, -arm_wave * 0.22 - lerpf(0.32, 0.78, fwd_R) - 0.24 * mud_f * move_f)
+	var uR_run := Vector3(0.24 + mud_flare * 0.40 + 0.08 * bwd_R, lerpf(-0.88, -0.66, absf(arm_wave)), -arm_wave * 0.66 + 0.06 * bwd_R - 0.04)
+	var fR_run := Vector3(0.20 + 0.04 * bwd_R + mud_flare * 0.24, lerpf(-0.46, -0.06, fwd_R) - 0.24 * bwd_R, -0.92 + 0.14 * bwd_R)
 	var uR_tp := uR_walk.lerp(uR_run, run_f)
 	var fR_tp := fR_walk.lerp(fR_run, run_f)
 	if cui_f > 0.01:
@@ -2331,75 +2420,77 @@ func _cap_nhat_hoat_anh(dt: float) -> void:
 	var fR_fp := Vector3(-0.58, 0.16 + sin(_pha_buoc * TAU) * 0.03 * move_f, -0.80 - arm_wave * 0.06)
 	var uR_carry := uR_tp.lerp(uR_fp, fp_k)
 	var fR_carry := fR_tp.lerp(fR_fp, fp_k)
-	var aim_idle := Vector3(0.46, -0.52, -0.72).normalized()
-	var aim_walk := Vector3(0.42, -0.26, -0.87).normalized()
-	var aim_mud := Vector3(0.68, -0.36, -0.64).normalized()
-	var aim_run := Vector3(0.58, 0.18 + fwd_R * 0.22 - bwd_R * 0.44, -0.78).normalized()
+	var aim_idle := Vector3(0.32, 0.04, -0.94).normalized()
+	var aim_walk := Vector3(0.30, 0.14 + fwd_R * 0.14 - bwd_R * 0.12, -0.93).normalized()
+	var aim_mud := Vector3(0.42, 0.36, -0.83).normalized()
+	var aim_run := Vector3(0.28, 0.60 + fwd_R * 0.16 - bwd_R * 0.22, -0.74).normalized()
 	var tp_aim := aim_idle.lerp(aim_walk.lerp(aim_mud, mud_f), move_f).lerp(aim_run, run_f).normalized()
 	if cui_f > 0.01:
-		tp_aim = tp_aim.lerp(Vector3(0.38, 0.24, -0.89).normalized(), cui_f).normalized()
+		tp_aim = tp_aim.lerp(Vector3(0.34, 0.34, -0.88).normalized(), cui_f).normalized()
 	var fp_aim := Vector3(0.06, 0.54, -0.84).normalized()
 	var base_carry_aim := tp_aim.slerp(fp_aim, fp_k)
-	# Khi đang dắt bò: tay phải giữ gậy xà-lul chĩa chếch lên-phải gọn đẹp (luôn thấy rõ cán tre ở mọi góc máy!)
+	# Khi đang dắt bò: tay phải giữ gậy xà-lul chĩa chếch lên-phải nổi bật khỏi bóng lưng (thấy rõ thân tre + mũi sắt ở mọi góc máy!)
 	if _lead_blend > 0.005 and not an_dau_fp:
-		var uR_lead_c := Vector3(0.28, -0.80, -0.14 - arm_wave * 0.10).normalized()
-		var fR_lead_c := Vector3(0.24, -0.28, -0.88 - arm_wave * 0.08).normalized()
-		var aim_lead_c := Vector3(0.36, 0.44, -0.82).normalized()
+		var uR_lead_c := Vector3(0.32, -0.78, -0.18 - arm_wave * 0.10).normalized()
+		var fR_lead_c := Vector3(0.28, -0.22, -0.88 - arm_wave * 0.08).normalized()
+		var aim_lead_c := Vector3(0.54, 0.64, -0.55).normalized()
 		uR_carry = uR_carry.lerp(uR_lead_c, _lead_blend)
 		fR_carry = fR_carry.lerp(fR_lead_c, _lead_blend)
 		base_carry_aim = base_carry_aim.slerp(aim_lead_c, _lead_blend).normalized()
 	var clav_R := Vector3(0.0, arm_wave * lerpf(0.055, 0.130, run_f), 0.028 * run_f + breath * 1.2 + mud_flare * 0.22 - _land_shock * 0.14)
 
+	var uR_tgt := uR_carry
+	var fR_tgt := fR_carry
+	var aimR_tgt := base_carry_aim
+	var clavR_tgt := clav_R
+	var poleR_tgt := Vector3(0.84, -0.38, 0.38).normalized()
+	var liftR_tgt := 0.0
+
 	if _danh_dang_chay:
 		# Chu kỳ đâm xà-lul đi bộ 3 pha khớp 100% điểm đầu/cuối + bám góc ngắm dọc theo tầm nhìn (nhìn đâu chọc đó!)
 		var aim_pitch_y := clampf(cam_pitch_now * 0.78, -0.45, 0.35) if an_dau_fp else clampf(_gaze_pitch * 0.85, -0.35, 0.25)
-		var uR_s: Vector3
-		var fR_s: Vector3
-		var aim_s: Vector3
-		var lift_s := 0.0
 		var wind_aim := Vector3(0.26, 0.62 + aim_pitch_y * 0.35, -0.73).normalized()
 		var rec := _danh_recoil * 0.32
 		var thrust_aim := Vector3(0.02, clampf(-0.02 + aim_pitch_y + rec * 0.45, -0.55, 0.48), -0.999).normalized()
-		var uR_wind := Vector3(0.42, -0.24, 0.38)
-		var fR_wind := Vector3(0.32, 0.32, 0.14)
+		var uR_wind := Vector3(0.40, -0.34, 0.34)
+		var fR_wind := Vector3(0.28, 0.22, -0.26)
 		# Cánh tay trên hạ-mở ngoài (-0.82), cẳng tay gập thuận bản lề khuỷu vào trong-tới (-0.36, -0.60, -0.71) -> khuỷu gập chuẩn giải phẫu (~128°), cổ tay ~24°, 0° lệch ngắm!
 		var uR_thr := Vector3(0.38, clampf(-0.82 + aim_pitch_y * 0.50 + rec * 0.20, -0.92, 0.15), -0.42 + rec)
 		var fR_thr := Vector3(-0.36, clampf(-0.60 + aim_pitch_y * 0.68 + rec * 0.25, -0.88, 0.25), -0.71 + rec)
 		if strike_u < 0.24:
 			var k := strike_u / 0.24
 			var ke := k * k * (3.0 - 2.0 * k)
-			uR_s = uR_carry.lerp(uR_wind, ke)
-			fR_s = fR_carry.lerp(fR_wind, ke)
-			aim_s = base_carry_aim.slerp(wind_aim, ke)
-			lift_s = ke * 0.45
+			uR_tgt = uR_carry.lerp(uR_wind, ke)
+			fR_tgt = fR_carry.lerp(fR_wind, ke)
+			aimR_tgt = base_carry_aim.slerp(wind_aim, ke)
+			liftR_tgt = ke * 0.45
 		elif strike_u < 0.56:
 			var k := (strike_u - 0.24) / 0.32
 			var ke := k * k * (3.0 - 2.0 * k)
-			uR_s = uR_wind.lerp(uR_thr, ke)
-			fR_s = fR_wind.lerp(fR_thr, ke)
-			aim_s = wind_aim.slerp(thrust_aim, ke)
-			lift_s = lerpf(0.45, 1.0, ke)
+			uR_tgt = uR_wind.lerp(uR_thr, ke)
+			fR_tgt = fR_wind.lerp(fR_thr, ke)
+			aimR_tgt = wind_aim.slerp(thrust_aim, ke)
+			liftR_tgt = lerpf(0.45, 1.0, ke)
 		else:
 			var k := (strike_u - 0.56) / 0.44
 			var ke := k * k * (3.0 - 2.0 * k)
-			uR_s = uR_thr.lerp(uR_carry, ke)
-			fR_s = fR_thr.lerp(fR_carry, ke)
-			aim_s = thrust_aim.slerp(base_carry_aim, ke)
-			lift_s = 1.0 - ke
-		_dat_canh_tay(1.0, uR_s, fR_s, q_chest_w, Vector3.ZERO, aim_s, lift_s, clav_R * 0.35)
+			uR_tgt = uR_thr.lerp(uR_carry, ke)
+			fR_tgt = fR_thr.lerp(fR_carry, ke)
+			aimR_tgt = thrust_aim.slerp(base_carry_aim, ke)
+			liftR_tgt = 1.0 - ke
+		clavR_tgt = clav_R * 0.35
+		poleR_tgt = Vector3(0.84, -0.38, 0.38).normalized().lerp(Vector3(0.76, -0.46, 0.44).normalized(), clampf(liftR_tgt, 0.0, 1.0)).normalized()
 	else:
 		var uR_air := Vector3(0.40 + maxf(-air_vy, 0.0) * 0.12, lerpf(-0.66, -0.80, clampf((air_vy + 1.0) * 0.5, 0.0, 1.0)), lerpf(0.06, -0.18, maxf(air_vy, 0.0)))
 		var fR_air := Vector3(0.20, -0.26, -0.92)
-		var air_aim := Vector3(0.24, 0.44, -0.86).normalized()
-		var uR_out := uR_carry.lerp(uR_air, _air_blend)
-		var fR_out := fR_carry.lerp(fR_air, _air_blend)
-		var aim_out := base_carry_aim.slerp(air_aim, _air_blend)
-		var clavR_out := clav_R
-		var poleR_out := Vector3.ZERO
+		var air_aim := Vector3(0.26, 0.58, -0.77).normalized()
+		uR_tgt = uR_carry.lerp(uR_air, _air_blend)
+		fR_tgt = fR_carry.lerp(fR_air, _air_blend)
+		aimR_tgt = base_carry_aim.slerp(air_aim, _air_blend)
 		if cc_id > 0 and cc_env > 0.002 and not an_dau_fp:
-			var uR_cc := uR_out
-			var fR_cc := fR_out
-			var aim_cc := aim_out
+			var uR_cc := uR_tgt
+			var fR_cc := fR_tgt
+			var aim_cc := aimR_tgt
 			var clR_cc := clav_R
 			var pR_cc := Vector3(0.84, -0.38, 0.38)
 			match cc_id:
@@ -2415,7 +2506,7 @@ func _cap_nhat_hoat_anh(dt: float) -> void:
 					else:
 						uR_cc = Vector3(0.26, -0.92, -0.05).normalized()
 						fR_cc = Vector3(0.22, -0.74, -0.58).normalized()
-						aim_cc = Vector3(0.38, -0.10, -0.92).normalized()
+						aim_cc = Vector3(0.32, 0.10, -0.94).normalized()
 				2: # Mừng [5]: giơ cây xà-lul chĩa chéo trời ~62° ăn mừng kiểu vô địch Bảy Núi (0 chắn đầu, cổ tay ~2°!)
 					uR_cc = Vector3(0.76, 0.32 + cc_pump * 0.16, -0.38).normalized()
 					fR_cc = Vector3(0.56, 0.48 + cc_pump * 0.10, -0.66).normalized()
@@ -2427,7 +2518,7 @@ func _cap_nhat_hoat_anh(dt: float) -> void:
 				3: # Lau mồ hôi [6]: tay phải thả lỏng cầm gậy thoải mái tách khỏi đùi
 					uR_cc = Vector3(0.28, -0.91, -0.06).normalized()
 					fR_cc = Vector3(0.22, -0.74, -0.60).normalized()
-					aim_cc = Vector3(0.40, -0.12, -0.91).normalized()
+					aim_cc = Vector3(0.32, 0.08, -0.94).normalized()
 				4: # Múa gậy xà-lul [7]: vẽ đường số 8 sắc nét trước thân phải, khóa đúng góc giải phẫu 72° so với cẳng tay!
 					uR_cc = Vector3(0.46 + 0.14 * cc_c1, -0.58 + 0.24 * cc_s1, -0.46 - 0.14 * cc_s1).normalized()
 					fR_cc = Vector3(0.18 + 0.36 * cc_c1, -0.32 + 0.46 * cc_s1, -0.78).normalized()
@@ -2444,12 +2535,38 @@ func _cap_nhat_hoat_anh(dt: float) -> void:
 					var sw5 := Vector3(0.40, 0.10, -0.91)
 					var pp5 := (sw5 - fR_cc * sw5.dot(fR_cc)).normalized()
 					aim_cc = (fR_cc * 0.309 + pp5 * 0.951).normalized()
-			uR_out = uR_out.lerp(uR_cc, cc_env).normalized()
-			fR_out = fR_out.lerp(fR_cc, cc_env).normalized()
-			aim_out = aim_out.slerp(aim_cc, cc_env).normalized()
-			clavR_out = clavR_out.lerp(clR_cc, cc_env)
-			poleR_out = Vector3(0.84, -0.38, 0.38).lerp(pR_cc, cc_env).normalized()
-		_dat_canh_tay(1.0, uR_out, fR_out, q_chest_w, Vector3.ZERO, aim_out, 0.0, clavR_out, poleR_out)
+			uR_tgt = uR_tgt.lerp(uR_cc, cc_env).normalized()
+			fR_tgt = fR_tgt.lerp(fR_cc, cc_env).normalized()
+			aimR_tgt = aimR_tgt.slerp(aim_cc, cc_env).normalized()
+			clavR_tgt = clavR_tgt.lerp(clR_cc, cc_env)
+			poleR_tgt = Vector3(0.84, -0.38, 0.38).lerp(pR_cc, cc_env).normalized()
+
+	# Lọc quán tính liên tục cho CẢ 2 cánh tay (xóa hoàn toàn giật vai 126° khi ngắt cử chỉ -> vung xà-lul hoặc đổi trạng thái đột ngột!)
+	var poleL_tgt := pole_L_cc if pole_L_cc.length_squared() > 1e-4 else Vector3(-0.84, -0.38, 0.38).normalized()
+	var supL_tgt := sup_L_cc if absf(sup_L_cc) < 50.0 else deg_to_rad(-56.0)
+	if not _arm_cur_init or sdt <= 0.0:
+		_uL_cur = uL_final.normalized(); _fL_cur = fL_final.normalized()
+		_uR_cur = uR_tgt.normalized(); _fR_cur = fR_tgt.normalized()
+		_aimR_cur = aimR_tgt.normalized()
+		_poleL_cur = poleL_tgt; _poleR_cur = poleR_tgt
+		_clavL_cur = clav_L; _clavR_cur = clavR_tgt
+		_supL_cur = supL_tgt
+		_arm_cur_init = true
+	else:
+		var k_arm_L := 1.0 - exp(-sdt * 18.0)
+		var k_arm_R := 1.0 - exp(-sdt * (19.0 if _danh_dang_chay else 18.0))
+		_uL_cur = _uL_cur.lerp(uL_final.normalized(), k_arm_L).normalized()
+		_fL_cur = _fL_cur.lerp(fL_final.normalized(), k_arm_L).normalized()
+		_poleL_cur = _poleL_cur.lerp(poleL_tgt, k_arm_L).normalized()
+		_clavL_cur = _clavL_cur.lerp(clav_L, k_arm_L)
+		_supL_cur = lerpf(_supL_cur, supL_tgt, k_arm_L)
+		_uR_cur = _uR_cur.lerp(uR_tgt.normalized(), k_arm_R).normalized()
+		_fR_cur = _fR_cur.lerp(fR_tgt.normalized(), k_arm_R).normalized()
+		_aimR_cur = _aimR_cur.lerp(aimR_tgt.normalized(), k_arm_R).normalized()
+		_poleR_cur = _poleR_cur.lerp(poleR_tgt, k_arm_R).normalized()
+		_clavR_cur = _clavR_cur.lerp(clavR_tgt, k_arm_R)
+	_dat_canh_tay(-1.0, _uL_cur, _fL_cur, q_chest_w, hand_L_eul, Vector3.ZERO, 0.0, _clavL_cur, _poleL_cur, _supL_cur, sdt)
+	_dat_canh_tay(1.0, _uR_cur, _fR_cur, q_chest_w, Vector3.ZERO, _aimR_cur, liftR_tgt, _clavR_cur, _poleR_cur, 999.0, sdt)
 
 	# 7) 12 xương khăn rằn chạy SpringBoneSimulator3D C++ gốc (gió chạy 3D + quán tính xoay/rơi/vung gậy + 4 collider ngực/cổ/đầu 0% xuyên!)
 	if _spring_khan != null:
