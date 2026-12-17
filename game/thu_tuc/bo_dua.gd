@@ -452,7 +452,7 @@ func _ready() -> void:
 	mi.extra_cull_margin = 1.6
 	var mob_bo := _la_mobile_bo()
 	# Giữ lưới khớp chân/cổ/sừng/móng/bắp cơ mịn nét ở cận cảnh PC; trên Mobile tối ưu tam giác theo màn 6.9 inch!
-	mi.lod_bias = 0.50 if mob_bo else 0.90
+	mi.lod_bias = 0.85 if mob_bo else 0.90
 	if mob_bo:
 		mi.visibility_range_end = 128.0
 		mi.visibility_range_end_margin = 12.0

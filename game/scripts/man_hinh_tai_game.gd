@@ -47,6 +47,8 @@ var _settle_frames := 0
 var _fade_a := 1.0
 var _t0_ms := 0
 var _last_sa := Rect2i()
+var _pso_warmup_node: Node3D = null
+var _sc_loaded: Node = null
 
 
 func _ready() -> void:
@@ -325,6 +327,7 @@ func _process(dt: float) -> void:
 				_lbl_status.text = "Đang khởi tạo sân bùn, đàn bò & âm thanh lễ hội..."
 				_state = 2
 				var sc := packed.instantiate()
+				_sc_loaded = sc
 				var bd := sc.get_node_or_null("BanDoBayNui")
 				if bd != null and bd.has_signal("tai_xong"):
 					bd.set("tai_dan_theo_khung", true)
@@ -334,13 +337,15 @@ func _process(dt: float) -> void:
 					)
 					bd.connect("tai_xong", func() -> void:
 						_pct_tgt = 1.0
-						_lbl_status.text = "Sẵn sàng khai hội 8 Núi!"
-						_settle_frames = 3
+						_lbl_status.text = "Đang làm nóng shader Vulkan Mobile..." if _la_mobile else "Sẵn sàng khai hội 8 Núi!"
+						_bat_dau_pso_warmup_mobile()
+						_settle_frames = 4 if _la_mobile else 3
 						_state = 3
 					, CONNECT_ONE_SHOT)
 				else:
 					_pct_tgt = 1.0
-					_settle_frames = 2
+					_bat_dau_pso_warmup_mobile()
+					_settle_frames = 4 if _la_mobile else 2
 					_state = 3
 				var tree := get_tree()
 				tree.root.add_child(sc)
@@ -350,6 +355,10 @@ func _process(dt: float) -> void:
 		3:
 			_settle_frames -= 1
 			if _settle_frames <= 0:
+				if is_instance_valid(_pso_warmup_node):
+					_pso_warmup_node.queue_free()
+					_pso_warmup_node = null
+				_lbl_status.text = "Sẵn sàng khai hội 8 Núi!"
 				print("[ManHinhTaiGame] Tải xong toàn bộ cảnh vào Sảnh sau %d ms" % (Time.get_ticks_msec() - _t0_ms))
 				_state = 4
 		4:
@@ -357,3 +366,46 @@ func _process(dt: float) -> void:
 			_root.modulate.a = _fade_a
 			if _fade_a <= 0.005:
 				queue_free()
+
+
+## Biên dịch trước (PSO Warmup) toàn bộ 10 shader Vulkan Mobile ngay phía sau màn hình tải (layer 100)
+## để triệt tiêu hoàn toàn khựng khung hình (shader compilation stutter) khi mở cổng đua hoặc xoay về Chuồng Bò trên Mali-G77!
+func _bat_dau_pso_warmup_mobile() -> void:
+	if not _la_mobile or not is_instance_valid(_sc_loaded):
+		return
+	var cam := _sc_loaded.get_node_or_null("Camera3D") as Camera3D
+	if cam == null:
+		return
+	var ds_sh := [
+		"res://shaders/bun_ruong_mobile.gdshader",
+		"res://shaders/bo_dat_trong_mobile.gdshader",
+		"res://shaders/dia_hinh_xa_mobile.gdshader",
+		"res://shaders/may_khoi_3d_mobile.gdshader",
+		"res://thu_tuc/shaders/chuong_mien_tay_mai_mobile.gdshader",
+		"res://thu_tuc/shaders/nhan_vat_bo_long_mobile.gdshader",
+		"res://thu_tuc/shaders/nhan_vat_bo_long_xa_mobile.gdshader",
+		"res://thu_tuc/shaders/nhan_vat_cutout_mobile.gdshader",
+		"res://thu_tuc/shaders/nhan_vat_da_mobile.gdshader",
+		"res://thu_tuc/shaders/nhan_vat_opaque_mobile.gdshader",
+	]
+	var grp := Node3D.new()
+	grp.name = "PsoWarmupMobile"
+	grp.position = Vector3(0.0, 0.0, -2.6)
+	cam.add_child(grp)
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.08, 0.08)
+	for i in ds_sh.size():
+		if not ResourceLoader.exists(ds_sh[i]):
+			continue
+		var sh := load(ds_sh[i]) as Shader
+		if sh == null:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = qm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3((float(i % 5) - 2.0) * 0.11, (float(i / 5) - 0.5) * 0.11, 0.0)
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		mi.material_override = mat
+		grp.add_child(mi)
+	_pso_warmup_node = grp

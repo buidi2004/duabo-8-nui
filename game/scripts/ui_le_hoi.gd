@@ -4297,7 +4297,7 @@ func _process(dt: float) -> void:
 		_cap_nhat_cham()
 
 	_t_fast += real_dt
-	if _t_fast < 0.032:
+	if _t_fast < (0.066 if _la_mobile else 0.032):
 		return
 	var dt_sample := _t_fast
 	_t_fast = 0.0
@@ -4540,34 +4540,48 @@ func _process(dt: float) -> void:
 			_set_lbl_col(_lbl_che_do, COL_ACCENT)
 			_btn_tuong_tac.visible = true
 			if vao_san_dat:
-				_btn_tuong_tac.text = "Chạm LÊN BỪA cầm lái ngay!  ·  THẢ DÂY" if _la_mobile else "[E] Lên bừa cầm lái ngay!  ·  [F] Thả dây"
+				var tt_txt := "Chạm LÊN BỪA cầm lái ngay!  ·  THẢ DÂY" if _la_mobile else "[E] Lên bừa cầm lái ngay!  ·  [F] Thả dây"
+				if _btn_tuong_tac.text != tt_txt:
+					_btn_tuong_tac.text = tt_txt
 				_style_nut(_btn_tuong_tac, "chinh", 12)
 			else:
-				_btn_tuong_tac.text = ("Đang dắt bò  ·  Dẫn qua cổng xuống sân (còn %.0fm)" if _la_mobile else "[F] Thả dây  ·  Dẫn qua cổng xuống sân (còn %.0fm)") % kc_san
+				var tt_txt := ("Đang dắt bò  ·  Dẫn qua cổng xuống sân (còn %.0fm)" if _la_mobile else "[F] Thả dây  ·  Dẫn qua cổng xuống sân (còn %.0fm)") % kc_san
+				if _btn_tuong_tac.text != tt_txt:
+					_btn_tuong_tac.text = tt_txt
 				_style_nut(_btn_tuong_tac, "active", 12)
 		elif gan_dat_cb:
 			_btn_tuong_tac.visible = true
 			if vao_san_dat:
-				_btn_tuong_tac.text = "Chạm LÊN BỪA cầm lái  ·  DẮT BÒ" if _la_mobile else "[E] Lên bừa cầm lái  ·  [F] Dắt tiếp đôi bò"
+				var tt_txt := "Chạm LÊN BỪA cầm lái  ·  DẮT BÒ" if _la_mobile else "[E] Lên bừa cầm lái  ·  [F] Dắt tiếp đôi bò"
+				if _btn_tuong_tac.text != tt_txt:
+					_btn_tuong_tac.text = tt_txt
 				_style_nut(_btn_tuong_tac, "chinh", 12)
 			else:
-				_btn_tuong_tac.text = "Chạm DẮT BÒ để dẫn đôi bò ra sân đua" if _la_mobile else "[F] Dắt đôi bò ra sân đua"
+				var tt_txt := "Chạm DẮT BÒ để dẫn đôi bò ra sân đua" if _la_mobile else "[F] Dắt đôi bò ra sân đua"
+				if _btn_tuong_tac.text != tt_txt:
+					_btn_tuong_tac.text = tt_txt
 				_style_nut(_btn_tuong_tac, "chinh", 12)
 		else:
 			_btn_tuong_tac.visible = gan_bo
 			if gan_bo:
-				_btn_tuong_tac.text = ("Chạm LÊN BỪA cầm cương  (%.1fm)" if _la_mobile else "[E] Lên bừa cầm cương  (%.1fm)") % kc_bo
+				var tt_txt := ("Chạm LÊN BỪA cầm cương  (%.1fm)" if _la_mobile else "[E] Lên bừa cầm cương  (%.1fm)") % kc_bo
+				if _btn_tuong_tac.text != tt_txt:
+					_btn_tuong_tac.text = tt_txt
 				_style_nut(_btn_tuong_tac, "chinh", 12)
 	else:
 		if dang_cb_cam:
 			# Trên Mobile nút "Dắt bò ra sân" nằm nổi bật ngay trên thanh _box_chuong_bo -> ẩn nút đáy giữa tránh đè trên màn 16:9!
 			_btn_tuong_tac.visible = not _la_mobile
 			if not _la_mobile:
-				_btn_tuong_tac.text = "[F] Xuống Chuồng Bò dắt đôi bò ra sân!"
+				var tt_txt := "[F] Xuống Chuồng Bò dắt đôi bò ra sân!"
+				if _btn_tuong_tac.text != tt_txt:
+					_btn_tuong_tac.text = tt_txt
 				_style_nut(_btn_tuong_tac, "chinh", 12)
 		elif tt_dua == 0 and bool(san_dua.get("vua_dat_bo_len_bua")):
 			_btn_tuong_tac.visible = true
-			_btn_tuong_tac.text = "★ Chạm KHAI CUỘC ĐUA 2 VÒNG NGAY!" if _la_mobile else "★ [G] Khai cuộc Đua 2 Vòng ngay với đôi bò vừa dắt!"
+			var tt_txt := "★ Chạm KHAI CUỘC ĐUA 2 VÒNG NGAY!" if _la_mobile else "★ [G] Khai cuộc Đua 2 Vòng ngay với đôi bò vừa dắt!"
+			if _btn_tuong_tac.text != tt_txt:
+				_btn_tuong_tac.text = tt_txt
 			_style_nut(_btn_tuong_tac, "chinh", 12)
 		else:
 			_btn_tuong_tac.visible = false

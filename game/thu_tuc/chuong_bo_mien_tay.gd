@@ -155,11 +155,13 @@ func _tao_kien_truc_va_dao_cu() -> void:
 	add_child(chuong_bong)
 	_chuong_bong = chuong_bong
 
-	# 3 hộp Occluder lùi gọn tuyệt đối bên trong lõi mái lá dốc & lõi cây rơm đặc (0 cắt pixel -> loại bỏ hàng trăm cây/lúa bị che sau chuồng!)
+	# 5 hộp Occluder lùi gọn tuyệt đối bên trong lõi mái lá dốc, vách hậu chuồng & lõi cây rơm đặc (0 cắt pixel -> loại bỏ sân đua/cây/lúa khuất sau chuồng!)
 	for occ_cfg in [
 		[Vector3(0.0, 3.10, 1.55), Vector3(11.8, 0.14, 3.00), Vector3(0.45, 0.0, 0.0)],
 		[Vector3(0.0, 3.06, -1.52), Vector3(11.8, 0.14, 2.95), Vector3(-0.46, 0.0, 0.0)],
 		[Vector3(-7.3, 1.15, -1.4), Vector3(1.50, 1.35, 1.50), Vector3.ZERO],
+		[Vector3(0.0, 1.10, -2.55), Vector3(10.8, 1.85, 0.16), Vector3.ZERO],
+		[Vector3(-5.55, 1.10, -0.45), Vector3(0.16, 1.80, 4.00), Vector3.ZERO],
 	]:
 		var oi := OccluderInstance3D.new()
 		var bo := BoxOccluder3D.new()
@@ -235,6 +237,8 @@ func _tao_kien_truc_va_dao_cu() -> void:
 	xm.mesh = XomAG.xe_may_mien_tay(Color(0.48, 0.14, 0.11))
 	xm.position = Vector3(8.75, _y_dat_local(8.75, 5.20) + 0.04, 5.20)
 	xm.rotation.y = -0.65
+	if _la_mobile:
+		xm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(xm)
 	_cb_xe_mis.append(xm)
 
@@ -242,6 +246,8 @@ func _tao_kien_truc_va_dao_cu() -> void:
 	xm_l.mesh = XomAG.xe_may_mien_tay(Color(0.16, 0.30, 0.44))
 	xm_l.position = Vector3(-6.85, _y_dat_local(-6.85, 5.15) + 0.04, 5.15)
 	xm_l.rotation.y = 0.62
+	if _la_mobile:
+		xm_l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(xm_l)
 	_cb_xe_mis.append(xm_l)
 	# Bó cỏ voi xanh ô-liu rũ cong 2 đầu cột dây buộc ngang yên sau xe máy (44 lá mảnh tự nhiên!)
@@ -438,7 +444,7 @@ func _tao_bo_va_nguoi() -> void:
 			bmi.set_instance_shader_parameter("do_bun", mv)
 			var is_hero_ox := (b_clean == _bo_L or b_clean == _bo_R)
 			# Giữ lưới mịn sắc nét quanh khớp chân/vai/móng cho đôi bò chính ở gần, giữ nhẹ cho 4 con bò nền để Chuồng Bò đạt >75 FPS PC!
-			bmi.lod_bias = (0.54 if is_hero_ox else 0.28) if _la_mobile else (0.85 if is_hero_ox else 0.38)
+			bmi.lod_bias = (0.85 if is_hero_ox else 0.42) if _la_mobile else (0.85 if is_hero_ox else 0.38)
 			if is_hero_ox:
 				_cb_hero_ox_mis.append(bmi)
 			else:

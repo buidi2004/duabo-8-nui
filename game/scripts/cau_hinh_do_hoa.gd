@@ -281,8 +281,8 @@ func ap_dung(m: Muc) -> void:
 				RenderingServer.directional_shadow_atlas_set_size(1536, true)
 				if mat_troi:
 					mat_troi.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-					mat_troi.directional_shadow_split_1 = 0.30
-					mat_troi.directional_shadow_max_distance = 48.0
+					mat_troi.directional_shadow_split_1 = 0.34
+					mat_troi.directional_shadow_max_distance = 38.0
 					mat_troi.directional_shadow_blend_splits = false
 				dat_cas(bat_cas, 0.55)
 			Muc.CAO: # ĐỒ HỌA CAO NÉT (3D 0.80x ~298 PPI + PSSM 2 Splits 62m -> giữ >60 FPS mát máy!)

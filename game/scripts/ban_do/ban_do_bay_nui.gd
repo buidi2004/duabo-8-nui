@@ -294,6 +294,11 @@ func _tao_terrain3d() -> void:
 	elif _la_mobile:
 		terrain.mesh_lods = 7
 		terrain.mesh_size = 16
+	if _la_mobile and terrain != null and terrain.material != null:
+		var sh_t3d_m := load("res://shaders/terrain3d_lightweight_mobile.gdshader") as Shader
+		if sh_t3d_m != null:
+			terrain.material.set("shader_override_enabled", true)
+			terrain.material.set("shader_override", sh_t3d_m)
 	if camera:
 		terrain.call_deferred("set_camera", camera)
 		terrain.call_deferred("set_clipmap_target", camera)
@@ -1202,8 +1207,8 @@ func _tao_thot_not() -> void:
 		if not gan[i].is_empty():
 			var ds_g: Array[Transform3D] = []
 			ds_g.assign(gan[i])
-			# Trên Mobile: giữ đổ bóng cho biến thể chính (i==0) và cắt 2/3 tam giác alpha-cutout lá thốt nốt trong shadow pass!
-			var bong_tn := (i == 0) if _la_mobile else true
+			# Trên Mobile: tắt đổ bóng động cho tán lá thốt nốt alpha-cutout (giữ 100% tán cây & bóng bò/nài động sắc nét ở 38m)!
+			var bong_tn := not _la_mobile
 			_tao_multimesh_4_goc(self, "ThotNotGan_%d" % i, meshes[i], ds_g, bong_tn, [], 0.14 if _la_mobile else 0.36, 152.0 if _la_mobile else 225.0, 22.0)
 		if not tf_pk[i].is_empty():
 			var ds_pk: Array[Transform3D] = []
@@ -3022,6 +3027,8 @@ func _tao_kien_truc_va_le_hoi() -> void:
 	mi_kd.mesh = kd_res[0]
 	mi_kd.position = Vector3(0.0, y_kd - 0.04, -34.2)
 	mi_kd.rotation.y = -PI * 0.5
+	if _la_mobile:
+		mi_kd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	le_hoi.add_child(mi_kd)
 	# Khối occluder lùi gọn bên trong lõi bê tông bậc ngồi khán đài (0 cắt pixel nhìn thấy, loại sạch vật thể bị che phía sau!)
 	_them_box_occluder(mi_kd, Vector3(-2.0, 0.0, 0.0), Vector3(4.5, 0.88, 35.2))
@@ -3053,6 +3060,8 @@ func _tao_kien_truc_va_le_hoi() -> void:
 	mi_cong.name = "CongChao"
 	mi_cong.mesh = KT.cong()
 	mi_cong.position = Vector3(-78.6, y_cg - 0.06, 0.0)
+	if _la_mobile:
+		mi_cong.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	le_hoi.add_child(mi_cong)
 
 	_tao_hang_rao(le_hoi)
@@ -3080,14 +3089,20 @@ func _dat_cum_chua(ten: String, pos: Vector3, yaw: float, m_chua: ArrayMesh, m_t
 	var mi_san := MeshInstance3D.new()
 	mi_san.name = "SanChua"
 	mi_san.mesh = KT.san_chua()
+	if _la_mobile:
+		mi_san.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cum.add_child(mi_san)
 	var mi := MeshInstance3D.new()
 	mi.mesh = m_chua
+	if _la_mobile:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cum.add_child(mi)
 	for s in [-1.0, 1.0]:
 		var th := MeshInstance3D.new()
 		th.mesh = m_thap
 		th.position = Vector3(s * 14.8, 0.12, 16.5)
+		if _la_mobile:
+			th.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cum.add_child(th)
 	# 5 hộp occluder lùi gọn bên trong nền tam cấp, khối chánh điện đặc & 3 tầng mái kín của chùa Khmer (0 cắt pixel!)
 	_them_box_occluder(cum, Vector3(0.0, 0.65, 0.0), Vector3(20.0, 0.96, 34.0))
@@ -3630,10 +3645,7 @@ func _tao_dao_cu_cc0() -> void:
 		var tf_den: Array[Transform3D] = []
 		for p3 in pts_den:
 			tf_den.append(Transform3D(Basis().scaled(Vector3.ONE * 1.15), p3))
-		var mmi_d := _tao_multimesh_vao(cha_san, "DenLongLeHoiCC0", m_den, tf_den, false)
-		mmi_d.lod_bias = 0.25
-		mmi_d.visibility_range_end = 115.0
-		mmi_d.visibility_range_end_margin = 15.0
+		_tao_multimesh_4_goc(cha_san, "DenLongLeHoiCC0", m_den, tf_den, false, [], 0.16 if _la_mobile else 0.25, 92.0 if _la_mobile else 115.0, 12.0 if _la_mobile else 15.0)
 
 	# 10) Hàng rào tre dân dã quanh sân nhà xóm làng gần sân đấu (siêu nhẹ ~700 tri, tăng đậm chất thôn quê An Giang!)
 	var st_rx := SurfaceTool.new()
@@ -3781,24 +3793,40 @@ func _tao_khan_gia() -> void:
 		_tao_multimesh_4_goc(nhom, "KhanGiaHangDauNam", m_nam, bong_tf_nam, false, bong_cu_nam, 0.26 if _la_mobile else 0.55, 112.0 if _la_mobile else 165.0, 14.0 if _la_mobile else 18.0)
 	if not bong_tf_nu.is_empty():
 		_tao_multimesh_4_goc(nhom, "KhanGiaHangDauNu", m_nu, bong_tf_nu, false, bong_cu_nu, 0.26 if _la_mobile else 0.55, 112.0 if _la_mobile else 165.0, 14.0 if _la_mobile else 18.0)
-	for q in 4:
-		var t_nam: Array[Transform3D] = []
-		var c_nam: Array[Color] = []
-		var t_nu: Array[Transform3D] = []
-		var c_nu: Array[Color] = []
-		t_nam.assign(nhom_tf_nam[q]); c_nam.assign(nhom_cu_nam[q])
-		t_nu.assign(nhom_tf_nu[q]); c_nu.assign(nhom_cu_nu[q])
-		if not t_nam.is_empty():
-			var m1 := _tao_multimesh_vao(nhom, "KhanGiaNam_%d" % q, m_nam, t_nam, false, c_nam)
-			m1.lod_bias = 0.08 if _la_mobile else 0.20
-			m1.visibility_range_end = 82.0 if _la_mobile else 135.0
-			m1.visibility_range_end_margin = 12.0 if _la_mobile else 16.0
-		if not t_nu.is_empty():
-			var m2 := _tao_multimesh_vao(nhom, "KhanGiaNu_%d" % q, m_nu, t_nu, false, c_nu)
-			m2.lod_bias = 0.08 if _la_mobile else 0.20
-			m2.visibility_range_end = 82.0 if _la_mobile else 135.0
-			m2.visibility_range_end_margin = 12.0 if _la_mobile else 16.0
-		tong += t_nam.size() + t_nu.size()
+	if _la_mobile:
+		var all_nam_tf: Array[Transform3D] = []
+		var all_nam_cu: Array[Color] = []
+		var all_nu_tf: Array[Transform3D] = []
+		var all_nu_cu: Array[Color] = []
+		for q in 4:
+			for it in nhom_tf_nam[q]: all_nam_tf.append(it)
+			for ic in nhom_cu_nam[q]: all_nam_cu.append(ic)
+			for it in nhom_tf_nu[q]: all_nu_tf.append(it)
+			for ic in nhom_cu_nu[q]: all_nu_cu.append(ic)
+		if not all_nam_tf.is_empty():
+			_tao_multimesh_4_goc(nhom, "KhanGiaNam", m_nam, all_nam_tf, false, all_nam_cu, 0.10, 118.0, 14.0)
+		if not all_nu_tf.is_empty():
+			_tao_multimesh_4_goc(nhom, "KhanGiaNu", m_nu, all_nu_tf, false, all_nu_cu, 0.10, 118.0, 14.0)
+		tong += all_nam_tf.size() + all_nu_tf.size()
+	else:
+		for q in 4:
+			var t_nam: Array[Transform3D] = []
+			var c_nam: Array[Color] = []
+			var t_nu: Array[Transform3D] = []
+			var c_nu: Array[Color] = []
+			t_nam.assign(nhom_tf_nam[q]); c_nam.assign(nhom_cu_nam[q])
+			t_nu.assign(nhom_tf_nu[q]); c_nu.assign(nhom_cu_nu[q])
+			if not t_nam.is_empty():
+				var m1 := _tao_multimesh_vao(nhom, "KhanGiaNam_%d" % q, m_nam, t_nam, false, c_nam)
+				m1.lod_bias = 0.20
+				m1.visibility_range_end = 135.0
+				m1.visibility_range_end_margin = 16.0
+			if not t_nu.is_empty():
+				var m2 := _tao_multimesh_vao(nhom, "KhanGiaNu_%d" % q, m_nu, t_nu, false, c_nu)
+				m2.lod_bias = 0.20
+				m2.visibility_range_end = 135.0
+				m2.visibility_range_end_margin = 16.0
+			tong += t_nam.size() + t_nu.size()
 	print("[BanDoBayNui] Khán giả: %d người (tối ưu LOD + cull 135-155m, 0 shadow overhead)" % tong)
 
 
@@ -3857,8 +3885,25 @@ func _tao_multimesh_4_goc(cha: Node3D, ten: String, mesh: Mesh, ds: Array[Transf
 			mmi0.visibility_range_end = vis_end
 			mmi0.visibility_range_end_margin = vis_margin
 		return
-	# Trên Mobile tách 8 cung phần tám (octants) cho các MultiMesh đông đảo (>=64 cá thể) -> CPU frustum-cull ~70% cây/lúa/khán giả sau lưng camera!
+	# Trên Mobile: nhóm trải rộng (>70m) tách 2 Vành đai đồng tâm x 6 cung 60° = 12 cụm gọn (khắc phục lỗi kẹt AABB LOD0 ở hình quạt xuyên tâm + giữ góc frustum hẹp 60°!); nhóm dải hẹp quanh bờ chia 8 cung 45°!
 	var n_sec := 8 if (_la_mobile and ds.size() >= 64) else 4
+	var dung_vanh_dai := false
+	var r_split_sq := 95.0 * 95.0
+	if n_sec == 8:
+		var r_min := 1e9
+		var r_max := 0.0
+		for i in ds.size():
+			var p0 := ds[i].origin
+			var rr := sqrt(p0.x * p0.x + p0.z * p0.z)
+			if rr < r_min:
+				r_min = rr
+			if rr > r_max:
+				r_max = rr
+		if (r_max - r_min) > 70.0:
+			dung_vanh_dai = true
+			n_sec = 12
+			var r_sp := clampf(r_min + (r_max - r_min) * 0.34, 84.0, 260.0)
+			r_split_sq = r_sp * r_sp
 	var q_tf: Array = []
 	var q_cu: Array = []
 	for _si in n_sec:
@@ -3868,7 +3913,12 @@ func _tao_multimesh_4_goc(cha: Node3D, ten: String, mesh: Mesh, ds: Array[Transf
 	for i in ds.size():
 		var p := ds[i].origin
 		var q: int
-		if n_sec == 8:
+		if dung_vanh_dai:
+			var ring := 1 if (p.x * p.x + p.z * p.z) >= r_split_sq else 0
+			var ang6 := atan2(p.z, p.x) + PI
+			var sec6 := clampi(int(floorf(ang6 / (TAU / 6.0))), 0, 5)
+			q = ring * 6 + sec6
+		elif n_sec == 8:
 			var ang := atan2(p.z, p.x) + PI
 			q = clampi(int(floorf(ang / (TAU / 8.0))), 0, 7)
 		else:
@@ -3885,7 +3935,7 @@ func _tao_multimesh_4_goc(cha: Node3D, ten: String, mesh: Mesh, ds: Array[Transf
 		if co_cu:
 			c_arr.assign(q_cu[q])
 		var mmi := _tao_multimesh_vao(cha, "%s_Q%d" % [ten, q], mesh, t_arr, bong, c_arr)
-		mmi.lod_bias = lod_b
+		mmi.lod_bias = lod_b * (0.44 if (dung_vanh_dai and q >= 6) else 1.0)
 		if vis_end > 0.0:
 			mmi.visibility_range_end = vis_end
 			mmi.visibility_range_end_margin = vis_margin

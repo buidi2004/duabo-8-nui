@@ -978,7 +978,7 @@ func _tao_nai_co_xuong() -> void:
 		nai.extra_cull_margin = 1.2
 		var mob_lb := _la_mobile_nai()
 		# Giữ lưới mịn quanh khớp mặt/tay/vai/khuỷu/gối/khăn rằn cho nài bò cận cảnh PC; Mobile gọt LOD proxy bóng gọn chuẩn 48m!
-		nai.lod_bias = 0.50 if mob_lb else 0.90
+		nai.lod_bias = 0.85 if mob_lb else 0.90
 		if mob_lb:
 			nai.visibility_range_end = 118.0
 			nai.visibility_range_end_margin = 12.0

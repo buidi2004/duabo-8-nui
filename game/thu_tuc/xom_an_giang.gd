@@ -159,9 +159,10 @@ static var _m_chuong_bong_mesh: ArrayMesh = null
 static func mat_chuong_mien_tay(loai_idx: int) -> ShaderMaterial:
 	if _m_chuong.is_empty():
 		_m_chuong.resize(8)
+		var la_mob_cb := OS.has_feature("mobile") or OS.get_name() == "Android" or str(RenderingServer.get_current_rendering_method()) in ["mobile", "gl_compatibility"]
 		var sh: Shader = load("res://thu_tuc/shaders/chuong_mien_tay.gdshader")
 		var sh_gt: Shader = load("res://thu_tuc/shaders/chuong_mien_tay_go_tre.gdshader")
-		var sh_mai: Shader = load("res://thu_tuc/shaders/chuong_mien_tay_mai.gdshader")
+		var sh_mai: Shader = load("res://thu_tuc/shaders/chuong_mien_tay_mai_mobile.gdshader" if la_mob_cb else "res://thu_tuc/shaders/chuong_mien_tay_mai.gdshader")
 		var sh_mo: Shader = load("res://thu_tuc/shaders/chuong_mien_tay_mo.gdshader")
 		var sh_san: Shader = load("res://thu_tuc/shaders/chuong_san_dat.gdshader")
 		var tex_bun_alb: Texture2D = load("res://assets/map/pbr_acg/bun_phu_sa_acg/color.jpg")
@@ -235,9 +236,12 @@ static func chuong_bo_bong_proxy() -> ArrayMesh:
 	var out_pos := PackedVector3Array()
 	var out_nor := PackedVector3Array()
 	var out_idx := PackedInt32Array()
+	var la_mob_bp := OS.has_feature("mobile") or OS.get_name() == "Android" or str(RenderingServer.get_current_rendering_method()) in ["mobile", "gl_compatibility"]
 	for si in src.get_surface_count():
 		if si == 0:
 			continue # Bỏ nền bê tông phẳng sát đất (không đổ bóng lên vật khác -> giảm ~6k tri bóng thừa!)
+		if la_mob_bp and (si == 5 or si == 6):
+			continue # Trên Mobile bỏ đạo cụ nhỏ dưới mái (chén trà, dây, xô) khỏi shadow pass -> cắt ~14k tri bóng!
 		var arr := src.surface_get_arrays(si)
 		var pos: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var nor: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
@@ -245,13 +249,14 @@ static func chuong_bo_bong_proxy() -> ArrayMesh:
 		if pos.is_empty() or idx_raw.is_empty():
 			continue
 		var use_idx := idx_raw
-		if si == 5:
-			# Chỉ rút gọn nhẹ 50% cho đạo cụ nhỏ bên trong mái (giữ 100% LOD0 cho cột/vách/mái lá/mái tôn/cây rơm/lu nước -> 0 hở tia nắng!)
+		if si == 5 or la_mob_bp:
+			# Trên PC rút 50% đạo cụ nhỏ; trên Mobile rút gọn toàn bộ khung mái/cột bóng về ~20% LOD -> 31.5k xuống ~5k tri bóng mà không hở nắng!
 			var sd := RenderingServer.mesh_get_surface(src.get_rid(), si)
 			var lods = sd.get("lods", [])
 			if lods is Array and not lods.is_empty():
 				var bpi := 2 if pos.size() <= 65535 else 4
-				var tgt := maxi(200, int(float(idx_raw.size() / 3) * 0.50))
+				var ratio := 0.20 if la_mob_bp else 0.50
+				var tgt := maxi(120, int(float(idx_raw.size() / 3) * ratio))
 				var best_d := 1 << 30
 				var best_b := PackedByteArray()
 				for entry in lods:

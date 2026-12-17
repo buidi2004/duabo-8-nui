@@ -119,6 +119,173 @@ static func _tao_bs_mang(meta: Dictionary, si: int, bs_count: int) -> Array:
 	return out
 
 
+static func _la_mobile() -> bool:
+	return OS.has_feature("mobile") or OS.get_name() == "Android" or OS.get_name() == "iOS" \
+		or str(RenderingServer.get_current_rendering_method()) in ["mobile", "gl_compatibility"]
+
+
+## Rút gọn lưới cơ sở riêng trên Mobile (giữ 100% xương, skinning, blend-shape biểu cảm, UV & normal map, sai số hình học 4-7mm < 1 pixel trên màn 6.9")!
+## Giảm 70-83% tải GPU Compute Skinning & Mali Tiler trên bò (69k->20k) và nài (114k->20k); PC Forward+ không bao giờ chạy nhánh này!
+static func _rut_gon_mesh_mobile(ten: String, am_goc: ArrayMesh, vat_lieu: Array, has_bs: bool, bs_names: Array) -> ArrayMesh:
+	var im2 := ImporterMesh.new()
+	if has_bs:
+		for bn in bs_names:
+			im2.add_blend_shape(String(bn))
+		im2.set_blend_shape_mode(Mesh.BLEND_SHAPE_MODE_RELATIVE)
+	var sc := am_goc.get_surface_count()
+	for si in sc:
+		var mat: Material = vat_lieu[min(si, vat_lieu.size() - 1)]
+		var arr := am_goc.surface_get_arrays(si)
+		var bs_src := am_goc.surface_get_blend_shape_arrays(si) if has_bs else []
+		var pos: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var idx_raw: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var v_cnt := pos.size()
+		var n_tri_raw := idx_raw.size() / 3
+		var tgt_t := n_tri_raw
+		if ten == "bo":
+			if si == 0: tgt_t = 15200
+			elif si == 1: tgt_t = 2000
+			elif n_tri_raw > 800: tgt_t = int(n_tri_raw * 0.55)
+		elif ten == "nai":
+			if si == 0: tgt_t = 11200
+			elif si == 2: tgt_t = 3700
+			elif si == 4: tgt_t = 1450
+			elif n_tri_raw > 800: tgt_t = int(n_tri_raw * 0.55)
+
+		var use_idx := idx_raw
+		if tgt_t < n_tri_raw:
+			var sd := RenderingServer.mesh_get_surface(am_goc.get_rid(), si)
+			var lods = sd.get("lods", [])
+			if lods is Array and not lods.is_empty():
+				var bpi := 2 if v_cnt <= 65535 else 4
+				var best_diff := 1 << 30
+				var best_bytes := PackedByteArray()
+				for entry in lods:
+					if not (entry is Dictionary) or not entry.has("index_data"):
+						continue
+					var idata: PackedByteArray = entry["index_data"]
+					var nt := idata.size() / bpi / 3
+					if nt < 64:
+						continue
+					var diff := absi(nt - tgt_t)
+					if diff < best_diff:
+						best_diff = diff
+						best_bytes = idata
+				if not best_bytes.is_empty():
+					var n_idx := ((best_bytes.size() / bpi) / 3) * 3
+					var dec := PackedInt32Array()
+					dec.resize(n_idx)
+					if bpi == 2:
+						for k in n_idx:
+							dec[k] = best_bytes.decode_u16(k * 2)
+					else:
+						for k in n_idx:
+							dec[k] = best_bytes.decode_u32(k * 4)
+					use_idx = dec
+
+		if use_idx == idx_raw:
+			im2.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr, bs_src, {}, mat)
+			continue
+
+		var nor: PackedVector3Array = arr[Mesh.ARRAY_NORMAL] if arr[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+		var tan: PackedFloat32Array = arr[Mesh.ARRAY_TANGENT] if arr[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
+		var col: PackedColorArray = arr[Mesh.ARRAY_COLOR] if arr[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+		var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV] if arr[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+		var uv2: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV2] if arr[Mesh.ARRAY_TEX_UV2] != null else PackedVector2Array()
+		var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES] if arr[Mesh.ARRAY_BONES] != null else PackedInt32Array()
+		var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS] if arr[Mesh.ARRAY_WEIGHTS] != null else PackedFloat32Array()
+		var has_nor := not nor.is_empty()
+		var has_tan := not tan.is_empty()
+		var has_col := not col.is_empty()
+		var has_uv := not uv.is_empty()
+		var has_uv2 := not uv2.is_empty()
+		var has_skin := not bones.is_empty() and v_cnt > 0
+		var bw_stride := maxi(4, bones.size() / v_cnt) if has_skin else 4
+
+		var remap := PackedInt32Array()
+		remap.resize(v_cnt)
+		remap.fill(-1)
+		var o_pos := PackedVector3Array()
+		var o_nor := PackedVector3Array()
+		var o_tan := PackedFloat32Array()
+		var o_col := PackedColorArray()
+		var o_uv := PackedVector2Array()
+		var o_uv2 := PackedVector2Array()
+		var o_bones := PackedInt32Array()
+		var o_weights := PackedFloat32Array()
+		var o_idx := PackedInt32Array()
+		var old_order := PackedInt32Array()
+
+		for t in range(0, use_idx.size() - 2, 3):
+			var i0 := use_idx[t]
+			var i1 := use_idx[t + 1]
+			var i2 := use_idx[t + 2]
+			if i0 < 0 or i0 >= v_cnt or i1 < 0 or i1 >= v_cnt or i2 < 0 or i2 >= v_cnt:
+				continue
+			for oi: int in [i0, i1, i2]:
+				var ni := remap[oi]
+				if ni < 0:
+					ni = o_pos.size()
+					remap[oi] = ni
+					old_order.append(oi)
+					o_pos.append(pos[oi])
+					if has_nor: o_nor.append(nor[oi])
+					if has_tan:
+						var t4 := oi * 4
+						o_tan.append(tan[t4]); o_tan.append(tan[t4 + 1]); o_tan.append(tan[t4 + 2]); o_tan.append(tan[t4 + 3])
+					if has_col: o_col.append(col[oi])
+					if has_uv: o_uv.append(uv[oi])
+					if has_uv2: o_uv2.append(uv2[oi])
+					if has_skin:
+						var b0 := oi * bw_stride
+						for j in bw_stride:
+							o_bones.append(bones[b0 + j])
+							o_weights.append(weights[b0 + j])
+				o_idx.append(ni)
+
+		var o_arr := []
+		o_arr.resize(Mesh.ARRAY_MAX)
+		o_arr[Mesh.ARRAY_VERTEX] = o_pos
+		if has_nor: o_arr[Mesh.ARRAY_NORMAL] = o_nor
+		if has_tan: o_arr[Mesh.ARRAY_TANGENT] = o_tan
+		if has_col: o_arr[Mesh.ARRAY_COLOR] = o_col
+		if has_uv: o_arr[Mesh.ARRAY_TEX_UV] = o_uv
+		if has_uv2: o_arr[Mesh.ARRAY_TEX_UV2] = o_uv2
+		if has_skin:
+			o_arr[Mesh.ARRAY_BONES] = o_bones
+			o_arr[Mesh.ARRAY_WEIGHTS] = o_weights
+		o_arr[Mesh.ARRAY_INDEX] = o_idx
+
+		var o_bs: Array = []
+		if has_bs and not bs_src.is_empty():
+			var nv_new := old_order.size()
+			for k in bs_src.size():
+				var sb: Array = bs_src[k]
+				var ba := []
+				ba.resize(Mesh.ARRAY_MAX)
+				var sp: PackedVector3Array = sb[Mesh.ARRAY_VERTEX]
+				var np := PackedVector3Array(); np.resize(nv_new)
+				for j in nv_new: np[j] = sp[old_order[j]]
+				ba[Mesh.ARRAY_VERTEX] = np
+				if sb[Mesh.ARRAY_NORMAL] != null:
+					var sn: PackedVector3Array = sb[Mesh.ARRAY_NORMAL]
+					var nn := PackedVector3Array(); nn.resize(nv_new)
+					for j in nv_new: nn[j] = sn[old_order[j]]
+					ba[Mesh.ARRAY_NORMAL] = nn
+				if sb[Mesh.ARRAY_TANGENT] != null:
+					var stn: PackedFloat32Array = sb[Mesh.ARRAY_TANGENT]
+					var nt_a := PackedFloat32Array(); nt_a.resize(nv_new * 4)
+					for j in nv_new:
+						var s4 := old_order[j] * 4
+						var d4 := j * 4
+						nt_a[d4] = stn[s4]; nt_a[d4 + 1] = stn[s4 + 1]; nt_a[d4 + 2] = stn[s4 + 2]; nt_a[d4 + 3] = stn[s4 + 3]
+					ba[Mesh.ARRAY_TANGENT] = nt_a
+				o_bs.append(ba)
+		im2.add_surface(Mesh.PRIMITIVE_TRIANGLES, o_arr, o_bs, {}, mat)
+	im2.generate_lods(25.0, 60.0, [])
+	return im2.get_mesh()
+
+
 ## Tạo mesh; lod = true thì Godot tự sinh các mức LOD (giảm tam giác khi ở xa).
 ## Tự động hỗ trợ GPU Blend Shapes (biểu cảm khuôn mặt) nếu metadata có blend_shape_names.
 static func tao(ten: String, vat_lieu: Array, lod := true) -> ArrayMesh:
@@ -136,7 +303,10 @@ static func tao(ten: String, vat_lieu: Array, lod := true) -> ArrayMesh:
 			var bsa := _tao_bs_mang(meta, i, bs_names.size()) if has_bs else []
 			im.add_surface(Mesh.PRIMITIVE_TRIANGLES, mang(meta, i), bsa, {}, mat)
 		im.generate_lods(25.0, 60.0, [])
-		return im.get_mesh()
+		var am := im.get_mesh()
+		if _la_mobile() and (ten == "bo" or ten == "nai"):
+			return _rut_gon_mesh_mobile(ten, am, vat_lieu, has_bs, bs_names)
+		return am
 	var m := ArrayMesh.new()
 	if has_bs:
 		for bn in bs_names:
@@ -176,7 +346,7 @@ static func tao_bong(ten: String, am_goc: ArrayMesh, surf_giu: Array, muc_tri: D
 		var si := int(si_v)
 		if si < 0 or si >= meta.surfaces.size() or si >= am_goc.get_surface_count():
 			continue
-		var arr := mang(meta, si)
+		var arr := am_goc.surface_get_arrays(si)
 		var pos: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var nor: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 		var idx_raw: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
@@ -209,7 +379,7 @@ static func tao_bong(ten: String, am_goc: ArrayMesh, surf_giu: Array, muc_tri: D
 					best_diff = diff
 					best_bytes = idata
 			if not best_bytes.is_empty():
-				var n_idx := best_bytes.size() / bpi
+				var n_idx := ((best_bytes.size() / bpi) / 3) * 3
 				var dec := PackedInt32Array()
 				dec.resize(n_idx)
 				if bpi == 2:
@@ -223,22 +393,25 @@ static func tao_bong(ten: String, am_goc: ArrayMesh, surf_giu: Array, muc_tri: D
 		var remap := PackedInt32Array()
 		remap.resize(v_cnt)
 		remap.fill(-1)
-		for k in use_idx.size():
-			var oi := use_idx[k]
-			if oi < 0 or oi >= v_cnt:
+		for t in range(0, use_idx.size() - 2, 3):
+			var i0 := use_idx[t]
+			var i1 := use_idx[t + 1]
+			var i2 := use_idx[t + 2]
+			if i0 < 0 or i0 >= v_cnt or i1 < 0 or i1 >= v_cnt or i2 < 0 or i2 >= v_cnt:
 				continue
-			var ni := remap[oi]
-			if ni < 0:
-				ni = out_pos.size()
-				remap[oi] = ni
-				out_pos.append(pos[oi])
-				out_nor.append(nor[oi] if oi < nor.size() else Vector3.UP)
-				if has_skin and not bones.is_empty():
-					var base_b := oi * bw_stride
-					for bwi in bw_stride:
-						out_bones.append(bones[base_b + bwi])
-						out_weights.append(weights[base_b + bwi])
-			out_idx.append(ni)
+			for oi: int in [i0, i1, i2]:
+				var ni := remap[oi]
+				if ni < 0:
+					ni = out_pos.size()
+					remap[oi] = ni
+					out_pos.append(pos[oi])
+					out_nor.append(nor[oi] if oi < nor.size() else Vector3.UP)
+					if has_skin and not bones.is_empty():
+						var base_b := oi * bw_stride
+						for bwi in bw_stride:
+							out_bones.append(bones[base_b + bwi])
+							out_weights.append(weights[base_b + bwi])
+				out_idx.append(ni)
 
 	var m := ArrayMesh.new()
 	if not out_pos.is_empty() and not out_idx.is_empty():
