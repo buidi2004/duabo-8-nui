@@ -3986,7 +3986,8 @@ func _cap_nhat_vi_tri(dt: float) -> void:
 					var y_h := clampf(mb_h.x, -0.215, 0.085)
 					b.hoof_ground_y[li_h] = base_y + y_h
 					b.hoof_mud_depth[li_h] = clampf(mb_h.z * 0.85 + mb_h.w * 0.35, 0.15, 1.0)
-		b.step_biomechanics(dt)
+		if not _ai_ik_skip_cur:
+			b.step_biomechanics(dt + _ai_ik_dt_acc)
 	_ox_mud_diff = clampf(float(hut_ox_pair[1]) - float(hut_ox_pair[0]), -0.8, 0.8)
 
 	# ---- ÁCH GỖ ĐỘNG KHỚP 2 VAI BÒ LỆCH PHA (trễ 0.0 mm ngay khung hiện tại!) ----
@@ -4224,8 +4225,10 @@ func _cap_nhat_vi_tri(dt: float) -> void:
 	cum_bua.transform = Transform3D(bua_basis, Vector3(bua_pos_xz.x, y_bua, bua_pos_xz.y))
 
 	# ---- TƯ THẾ IK & KHĂN RẰN 12 XƯƠNG NÀI BÒ + VA CHẠM VẬT LÝ MŨI XÀ-LUL ----
-	_cap_nhat_tu_the_nai(dt)
-	_kiem_tra_va_cham_xa_lul()
+	if not _ai_ik_skip_cur:
+		_cap_nhat_tu_the_nai(dt + _ai_ik_dt_acc)
+		_kiem_tra_va_cham_xa_lul()
+		_ai_ik_dt_acc = 0.0
 
 	# ---- CÁN BỪA GỖ NỐI CHÍNH XÁC TÂM ÁCH ĐỘNG <-> CHỐT BỪA (sai số = 0.0 mm!) ----
 	var p_bua_pin := cum_bua.transform * PIN_LOCAL
@@ -4250,7 +4253,8 @@ func _cap_nhat_vi_tri(dt: float) -> void:
 	if not force_day_reset and (ach_xf.origin - _day_prev_ach).length_squared() > 0.64:
 		force_day_reset = true
 	var skip_far_xpbd := false
-	if (not nguoi_choi_lai) and _vfx_cam_dist > 28.0 and (not force_day_reset):
+	var xpbd_far_d := 18.0 if _la_mobile else 28.0
+	if (not nguoi_choi_lai) and _vfx_cam_dist > xpbd_far_d and (not force_day_reset):
 		_day_far_tick = (_day_far_tick + 1) & 1
 		skip_far_xpbd = (_day_far_tick == 1)
 	else:
@@ -4402,6 +4406,11 @@ func _ai_quet_lan_toi_uu(in_turn: bool) -> float:
 var _che_do_xa := false
 var _xa_skip := 0
 var _xa_dt_acc := 0.0
+var _mob_lod_tier := -1
+var _ai_ik_30hz := false
+var _ai_ik_tick := 0
+var _ai_ik_skip_cur := false
+var _ai_ik_dt_acc := 0.0
 
 
 ## Giảm tải vật lý & skinning 228 xương xuống 15Hz khi người chơi đang dắt bò ở Chuồng / thăm Chùa cách xa >66m (0% ảnh hưởng khi đua!).
@@ -4411,6 +4420,7 @@ func dat_che_do_xa(xa: bool) -> void:
 	_che_do_xa = xa
 	_xa_skip = 0
 	_xa_dt_acc = 0.0
+	_mob_lod_tier = -1
 	if xa:
 		for vp_fx in [_vfx_bo_bun, _vfx_bo_nuoc, _vfx_bua_bun, _vfx_bua_nuoc, _vfx_bua_suong]:
 			if is_instance_valid(vp_fx):
@@ -4426,14 +4436,36 @@ func dat_che_do_xa(xa: bool) -> void:
 				b_ox.call("dat_vat_lieu_xa_mobile", xa)
 
 
-## Đổi shader lông bò tầm xa (>16m) riêng cho Mobile TBDR trong lúc đua (0 ảnh hưởng vật lý hay bò trước camera!)
-func cap_nhat_vat_lieu_xa_mobile(xa: bool) -> void:
+## Phân tầng 3 cấp LOD lưới + shader 1-tap + nhịp IK/XPBD 30Hz cho AI tầm xa trên Mobile (giữ 100% LOD0 & 60Hz cho đôi bò gần <16m!)
+func cap_nhat_lod_va_ik_mobile(dist_m: float) -> void:
 	if not _la_mobile:
 		return
-	var dung_xa := xa or _che_do_xa
-	for b_ox in bo:
-		if is_instance_valid(b_ox) and b_ox.has_method("dat_vat_lieu_xa_mobile"):
-			b_ox.call("dat_vat_lieu_xa_mobile", dung_xa)
+	var tier := 0 if dist_m <= 16.0 else (1 if dist_m <= 30.0 else 2)
+	if _che_do_xa:
+		tier = 2
+	if tier != _mob_lod_tier:
+		_mob_lod_tier = tier
+		var lb := 0.52 if tier == 0 else (0.24 if tier == 1 else 0.12)
+		var dung_xa := (tier >= 1)
+		var tat_spring := (not nguoi_choi_lai) and (tier >= 1) and (dist_m > 22.0 or _che_do_xa)
+		if is_instance_valid(nai):
+			nai.lod_bias = lb
+		if _spring_khan != null and _spring_khan.active == tat_spring:
+			_spring_khan.active = not tat_spring
+		for b_ox in bo:
+			if is_instance_valid(b_ox):
+				var bmi: MeshInstance3D = b_ox.get("mi")
+				if is_instance_valid(bmi):
+					bmi.lod_bias = lb
+				if b_ox.has_method("dat_vat_lieu_xa_mobile"):
+					b_ox.call("dat_vat_lieu_xa_mobile", dung_xa)
+				if b_ox.has_method("dat_spring_xa_mobile"):
+					b_ox.call("dat_spring_xa_mobile", tat_spring)
+	# Chia nhịp IK 228 xương xuống 30 Hz xen kẽ cho đội AI >18m (giữ locomotion 60Hz mượt tuyệt đối, tránh đánh thức cụm Exynos M5 cpu6-7!)
+	_ai_ik_30hz = (not nguoi_choi_lai) and (not _che_do_xa) and (dist_m > 18.0)
+	if not _ai_ik_30hz:
+		_ai_ik_skip_cur = false
+		_ai_ik_dt_acc = 0.0
 
 
 func _physics_process(dt: float) -> void:
@@ -4444,6 +4476,16 @@ func _physics_process(dt: float) -> void:
 			return
 		dt = minf(_xa_dt_acc, 0.08)
 		_xa_dt_acc = 0.0
+	if _ai_ik_30hz and not la_ghost and not cho_xuat_phat:
+		_ai_ik_tick = (_ai_ik_tick + 1) & 1
+		if _ai_ik_tick == 1:
+			_ai_ik_skip_cur = true
+			_ai_ik_dt_acc += dt
+		else:
+			_ai_ik_skip_cur = false
+	else:
+		_ai_ik_skip_cur = false
+		_ai_ik_dt_acc = 0.0
 	_cap_nhat_dk(dt)
 	_t += dt
 	if la_ghost:

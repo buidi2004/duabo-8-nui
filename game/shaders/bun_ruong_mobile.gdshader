@@ -33,23 +33,27 @@ uniform vec2 bua_0_dir = vec2(1.0, 0.0);
 uniform vec2 bua_1_dir = vec2(1.0, 0.0);
 uniform float co_bake_dinh = 0.0;
 
-varying vec2 lp;
-varying vec2 track_uv;
+varying vec4 v_uv_main;
+varying mediump vec4 v_h_pack;
+varying mediump vec4 v_uv_mao_dan;
 varying vec3 wp;
-varying float v_h_base;
-varying vec2 v_dh_base;
-varying vec2 v_wake_base;
-varying float v_n_macro;
+varying vec2 lp;
 
 void vertex() {
 	lp = VERTEX.xz;
-	track_uv = UV;
+	vec2 tuv = UV;
 	float hb = CUSTOM0.x;
-	v_h_base = hb;
-	v_dh_base = CUSTOM0.yz;
-	v_n_macro = CUSTOM0.w;
-	v_wake_base = CUSTOM1.xy;
-	vec3 vl = textureLod(vet_lun, track_uv, 0.0).rgb;
+	v_h_pack = vec4(hb, CUSTOM0.y, CUSTOM0.z, CUSTOM0.w);
+	v_uv_main = vec4(tuv, lp * 0.24);
+	// Dời phép tịnh tiến UV sóng bọt & sóng mao dẫn lên vertex() (fract chống tràn FP16 -> 0 dependent texture read trên Mali-G77!)
+	float t_m = mod(TIME, 62.8318);
+	vec2 wake_uv = fract(CUSTOM1.xy - vec2(t_m * 0.032, 0.0));
+	vec2 rip_ph = vec2(
+		fract((dot(lp, vec2(0.84, 0.54)) * 3.1 - t_m * 2.35) * 0.15915494),
+		fract((dot(lp, vec2(0.52, -0.85)) * 5.2 - t_m * 3.40) * 0.15915494)
+	);
+	v_uv_mao_dan = vec4(wake_uv, rip_ph);
+	vec3 vl = textureLod(vet_lun, tuv, 0.0).rgb;
 	float h = hb - vl.r * do_lun + vl.b * do_go_bun;
 	float y_hien = max(h, muc_nuoc - 0.004);
 	VERTEX.y += y_hien;
@@ -57,11 +61,13 @@ void vertex() {
 }
 
 void fragment() {
+	vec2 track_uv = v_uv_main.xy;
+	vec2 mud_uv = v_uv_main.zw;
 	lowp vec3 vl = texture(vet_lun, track_uv).rgb;
 	mediump float lun = vl.r;
 	mediump float song = vl.g;
 	mediump float berm = vl.b;
-	mediump float h0 = v_h_base - lun * do_lun + berm * do_go_bun;
+	mediump float h0 = v_h_pack.x - lun * do_lun + berm * do_go_bun;
 
 	// Gradient 2-tap chỉ đọc khi có vết cày/sóng thật gần rãnh (giảm ~60% tap vet_lun ngoài làn đua!)
 	mediump vec2 grad_lun = vec2(0.0);
@@ -77,8 +83,8 @@ void fragment() {
 
 	vec3 cam_diff = CAMERA_POSITION_WORLD - wp;
 	mediump float dist_cam = length(cam_diff);
-	lowp vec4 uot_ah = texture(tex_uot_ah, lp * 0.24);
-	mediump float n_macro = v_n_macro;
+	lowp vec4 uot_ah = texture(tex_uot_ah, mud_uv);
+	mediump float n_macro = v_h_pack.w;
 	mediump float n_micro = texture(nhieu, lp * 0.52).r;
 
 	mediump float h_chi_tiet = h0 + (uot_ah.a - 0.5) * 0.030 + (n_micro - 0.5) * 0.010;
@@ -96,9 +102,9 @@ void fragment() {
 	lowp vec3 alb_kho = vec3(0.22, 0.18, 0.13) * (0.86 + 0.26 * n_macro);
 	mediump float r_kho = 0.86;
 	if (am < 0.84 && mat_nuoc < 0.75) {
-		lowp vec4 kho_ah = texture(tex_kho_ah, lp * 0.24);
+		lowp vec4 kho_ah = texture(tex_kho_ah, mud_uv);
 		alb_kho = kho_ah.rgb * vec3(0.70, 0.64, 0.52) * (0.86 + 0.26 * n_macro);
-		r_kho = clamp(texture(tex_kho_nr, lp * 0.24).a + 0.08, 0.76, 0.95);
+		r_kho = clamp(texture(tex_kho_nr, mud_uv).a + 0.08, 0.76, 0.95);
 	}
 
 	mediump vec3 alb_uot = mix(uot_ah.rgb * vec3(0.58, 0.52, 0.42), mau_bun_am, 0.42) * (0.84 + 0.30 * n_macro);
@@ -110,7 +116,7 @@ void fragment() {
 	mediump float r_bun = 0.48;
 	mediump float spec_out = 0.34;
 	if (mat_nuoc < 0.98) {
-		mediump vec3 n_macro_w = normalize(vec3(-v_dh_base.x + grad_lun.x, 1.0, -v_dh_base.y + grad_lun.y));
+		mediump vec3 n_macro_w = normalize(vec3(-v_h_pack.y + grad_lun.x, 1.0, -v_h_pack.z + grad_lun.y));
 		mediump vec2 nm_uot = (uot_nr.rg * 2.0 - 1.0) * 0.34;
 		n_bun = normalize(n_macro_w + vec3(nm_uot.x, 0.0, nm_uot.y));
 		mediump float r_uot = clamp(uot_nr.a * 0.72, 0.32, 0.58);
@@ -123,7 +129,6 @@ void fragment() {
 	mediump float rough = r_bun;
 
 	if (mat_nuoc > 0.01) {
-		mediump float t_m = mod(TIME, 62.8318);
 		mediump float att_rip = 1.0 / (1.0 + dist_cam * 0.022);
 		mediump float d_pos = max(do_sau_nuoc, 0.0);
 		mediump vec3 transmit = exp(-d_pos * vec3(22.0, 31.0, 46.0));
@@ -133,19 +138,19 @@ void fragment() {
 		nuoc_col *= 1.0 - smoothstep(0.12, 0.78, lun) * (0.16 + 0.14 * shallow_vis);
 		nuoc_col = mix(nuoc_col, alb_uot * 1.08, smoothstep(0.14, 0.70, berm) * shallow_vis * 0.55);
 
-		// Sóng bùn khuấy & bọt trắng chạy 100% từ vet_lun.g + nhiễu tự nhiên (0 vòng Kelvin lượng giác!)
+		// Sóng bùn khuấy & bọt trắng đọc trực tiếp từ varying v_uv_mao_dan đã pre-fetch trên vertex()!
 		mediump float khuay = clamp(song * 1.18, 0.0, 1.0);
-		mediump float n_eddy = texture(nhieu, v_wake_base - vec2(t_m * 0.032, 0.0)).r;
+		mediump float n_eddy = texture(nhieu, v_uv_mao_dan.xy).r;
 		nuoc_col = mix(nuoc_col, mau_sin_khuay * (0.94 + 0.20 * n_eddy), clamp(khuay * 0.82, 0.0, 0.86));
 		mediump float bot = smoothstep(0.20, 0.80, song) * smoothstep(0.32, 0.76, n_eddy * 0.75 + n_micro * 0.25) * mat_nuoc;
 		nuoc_col = mix(nuoc_col, vec3(0.54, 0.45, 0.33), bot * 0.58);
 		alb = mix(alb_bun, nuoc_col, mat_nuoc);
 
-		// Gợn sóng mao dẫn 2 hài nhẹ + độ dốc từ vet_lun
+		// Gợn sóng mao dẫn 2 hài nhẹ dùng pha đã đóng gói sẵn trong v_uv_mao_dan.zw + độ dốc vet_lun
 		mediump vec2 gon = grad_song * 0.28;
 		if (dist_cam < 48.0) {
-			mediump float p1 = dot(lp, vec2(0.84, 0.54)) * 3.1 - t_m * 2.35;
-			mediump float p2 = dot(lp, vec2(0.52, -0.85)) * 5.2 - t_m * 3.40;
+			mediump float p1 = v_uv_mao_dan.z * 6.283185;
+			mediump float p2 = v_uv_mao_dan.w * 6.283185;
 			gon += (vec2(0.84, 0.54) * (cos(p1) * 0.015) + vec2(0.52, -0.85) * (cos(p2) * 0.010)) * (0.45 + 0.55 * att_rip + khuay);
 		}
 		mediump float shallow_bump = shallow_vis * 0.62;

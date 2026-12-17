@@ -338,8 +338,8 @@ func _khoi_tao_truong_bun() -> void:
 	var la_mob := OS.has_feature("mobile") or OS.get_name() == "Android" or str(RenderingServer.get_current_rendering_method()) in ["mobile", "gl_compatibility"]
 	if la_mob and _ruong.mesh is PlaneMesh:
 		var pm_r := (_ruong.mesh as PlaneMesh).duplicate() as PlaneMesh
-		pm_r.subdivide_width = 128
-		pm_r.subdivide_depth = 56
+		pm_r.subdivide_width = 96
+		pm_r.subdivide_depth = 44
 		_ruong.mesh = pm_r
 	_mat_bun = _ruong.get_active_material(0) as ShaderMaterial
 	if _mat_bun == null:
@@ -655,9 +655,9 @@ func _process(dt: float) -> void:
 				if co_the_giam_doi and camera != null:
 					xa_d = dist_d > (nguong_doi if float(d_opt.get("v")) < 0.08 else nguong_doi_chay)
 				d_opt.call("dat_che_do_xa", xa_d)
-			if la_mob_opt and camera != null and d_opt.has_method("cap_nhat_vat_lieu_xa_mobile"):
-				# Phân tầng shader lông bò trên Mobile: <16m full lông/mồ hôi/bùn, >16m 1-tap ASTC siêu nhẹ chống lấp lánh!
-				d_opt.call("cap_nhat_vat_lieu_xa_mobile", dist_d > 16.0)
+			if la_mob_opt and camera != null and d_opt.has_method("cap_nhat_lod_va_ik_mobile"):
+				# Phân tầng thực thụ trên Mobile: <16m LOD0 full 60Hz, 16-30m LOD1 + 1-tap ASTC + 30Hz AI IK, >30m LOD2 (cắt micro-triangle & tránh đánh thức Exynos M5!)
+				d_opt.call("cap_nhat_lod_va_ik_mobile", dist_d)
 
 	# 3) Máy trạng thái Luật Đua Bò Bảy Núi thật + Đa Chế Độ (Đua Nhanh / Mùa Giải / Time Trial & Ghost / Lôi Đài / Thử Thách / 2P Bo3)
 	if dang_cutscene():

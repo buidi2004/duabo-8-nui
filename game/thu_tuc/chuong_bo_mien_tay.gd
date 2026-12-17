@@ -586,9 +586,11 @@ func dat_che_do_nhe(nhe: bool) -> void:
 		if is_instance_valid(xmi):
 			xmi.cast_shadow = xm_cs
 	if is_instance_valid(_chuong_mi):
-		_chuong_mi.lod_bias = (0.22 if nhe else 0.52) if _la_mobile else (0.45 if nhe else 1.0)
+		_chuong_mi.lod_bias = (0.12 if nhe else 0.52) if _la_mobile else (0.45 if nhe else 1.0)
 	if is_instance_valid(_chuong_bong):
-		_chuong_bong.lod_bias = (0.16 if nhe else 0.20) if _la_mobile else (0.24 if nhe else 1.0)
+		_chuong_bong.lod_bias = (0.14 if nhe else 0.20) if _la_mobile else (0.24 if nhe else 1.0)
+		if _la_mobile:
+			_chuong_bong.visible = not nhe
 	if is_instance_valid(_den_hien):
 		_den_hien.visible = not nhe
 	if is_instance_valid(_vfx_khoi_bep):

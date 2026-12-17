@@ -328,7 +328,7 @@ func _tao_hau_ky() -> void:
 	var env := moi_truong.environment
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_agx_contrast = 1.22
-	env.glow_enabled = true
+	env.glow_enabled = not _la_mobile()
 	env.glow_normalized = true
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.glow_hdr_threshold = 1.28

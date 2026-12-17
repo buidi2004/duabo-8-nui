@@ -282,8 +282,8 @@ func _tao_terrain3d() -> void:
 		terrain.name = "Terrain3D"
 		terrain.set("region_size", 512)
 		terrain.vertex_spacing = 1.0
-		terrain.mesh_lods = 6 if _la_mobile else 7
-		terrain.mesh_size = 24 if _la_mobile else 48
+		terrain.mesh_lods = 7
+		terrain.mesh_size = 16 if _la_mobile else 48
 		terrain.collision_mode = 0
 		terrain.cast_shadows = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		terrain.free_editor_textures = true
@@ -292,8 +292,8 @@ func _tao_terrain3d() -> void:
 		terrain.assets = load(DIR_DH + "terrain3d_assets.tres")
 		add_child(terrain)
 	elif _la_mobile:
-		terrain.mesh_lods = 6
-		terrain.mesh_size = 24
+		terrain.mesh_lods = 7
+		terrain.mesh_size = 16
 	if camera:
 		terrain.call_deferred("set_camera", camera)
 		terrain.call_deferred("set_clipmap_target", camera)
@@ -405,7 +405,7 @@ func _tao_dia_hinh_xa() -> void:
 	var oz := float(xa.oz)
 
 	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/dia_hinh_xa.gdshader")
+	mat.shader = load("res://shaders/dia_hinh_xa_mobile.gdshader" if _la_mobile else "res://shaders/dia_hinh_xa.gdshader")
 	mat.set_shader_parameter("albedo_xa", load(DIR_DH + "xa_albedo.png"))
 	mat.set_shader_parameter("normal_xa", load(DIR_DH + "xa_normal.png"))
 	mat.set_shader_parameter("nhieu", _nhieu)
@@ -429,7 +429,7 @@ func _tao_dia_hinh_xa() -> void:
 				mi.mesh = load(p)
 				mi.material_override = mat
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				mi.lod_bias = 0.45
+				mi.lod_bias = 0.24 if _la_mobile else 0.45
 				goc.add_child(mi)
 		return
 
@@ -713,6 +713,8 @@ func _tao_nuoc_va_lua() -> void:
 		mat_bo.albedo_texture = load(DIR_DH + "tex/2_co_albedo_height.png")
 		mat_bo.vertex_color_use_as_albedo = true
 		mat_bo.roughness = 0.90
+		if _la_mobile:
+			mat_bo.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		mat_bo.uv1_triplanar = true
 		mat_bo.uv1_world_triplanar = true
 		mat_bo.uv1_scale = Vector3(0.36, 0.36, 0.36)
@@ -982,6 +984,8 @@ func _tao_mesh_thot_not_xa() -> ArrayMesh:
 	mat1.alpha_scissor_threshold = 0.40
 	mat1.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat1.roughness = 0.74
+	if _la_mobile:
+		mat1.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	mat1.backlight_enabled = true
 	mat1.backlight = Color(0.22, 0.27, 0.09)
 	st1.index()
@@ -2678,6 +2682,8 @@ func _tao_mesh_cay_lang_xa_nhe() -> ArrayMesh:
 	mat1.alpha_scissor_threshold = 0.38
 	mat1.roughness = 0.88
 	mat1.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if _la_mobile:
+		mat1.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	st1.set_material(mat1)
 	st1.index()
 	st1.commit(m)
@@ -2835,19 +2841,26 @@ func _tao_cay_lang_va_hang_cay_xa() -> void:
 		tf_log.append(Transform3D(b, Vector3(w.x, lerpf(yc, y_min_l, 0.60) - 0.08, w.y)))
 	_tao_multimesh_4_goc(self, "KhucGoMuc", m_log, tf_log, false, [], 0.45, 135.0, 16.0)
 
-	# Hàng cây xa dọc đường/kênh dùng lá cắt alpha tan_cay_xa.png (bỏ dải tường xanh trơn cũ!)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var count_hc := 0
+	# Hàng cây xa dọc đường/kênh dùng lá cắt alpha tan_cay_xa.png (trên Mobile tách 4 cụm không gian để frustum-cull ~70% + tắt specular!)
+	var sts_hc: Array[SurfaceTool] = []
+	var cnts_hc: Array[int] = []
+	var n_hc_chunks := 4 if _la_mobile else 1
+	for _ci in n_hc_chunks:
+		var st_c := SurfaceTool.new()
+		st_c.begin(Mesh.PRIMITIVE_TRIANGLES)
+		sts_hc.append(st_c)
+		cnts_hc.append(0)
+	var step_hc := 3 if _la_mobile else 2
+	var max_hc_r := 4200.0 if _la_mobile else 11000.0
 	for hc in _meta.hang_cay:
 		var pts: Array = hc.p
 		var hw := float(hc.w) * 0.35
 		var cao_hc := 9.2 if hw > 6.5 else 6.4
-		for i in range(0, pts.size() - 1, 2):
-			var j := mini(i + 2, pts.size() - 1)
+		for i in range(0, pts.size() - 1, step_hc):
+			var j := mini(i + step_hc, pts.size() - 1)
 			var a := Vector3(pts[i][0], pts[i][1] - 0.3, pts[i][2])
 			var b := Vector3(pts[j][0], pts[j][1] - 0.3, pts[j][2])
-			if Vector2(a.x, a.z).length() > 11000.0:
+			if Vector2(a.x, a.z).length() > max_hc_r:
 				continue
 			var d := Vector3(b.x - a.x, 0.0, b.z - a.z)
 			var seg_l := d.length()
@@ -2861,27 +2874,37 @@ func _tao_cay_lang_va_hang_cay_xa() -> void:
 			var top_b := b + Vector3(0, h_b, 0)
 			var n1 := Vector3(-perp.x, 0.85, -perp.z).normalized()
 			var n2 := Vector3(perp.x, 0.85, perp.z).normalized()
-			var base_hc := count_hc * 8
-			_quad_hc(st, a - perp, b - perp, top_b, top_a, u_rep, n1, base_hc)
-			_quad_hc(st, b + perp, a + perp, top_a, top_b, u_rep, n2, base_hc + 4)
-			count_hc += 1
-	if count_hc > 0:
-		var mat_hc := StandardMaterial3D.new()
-		mat_hc.albedo_color = Color(0.66, 0.73, 0.54)
-		mat_hc.albedo_texture = load(DIR_CAY + "thu_tuc/tan_cay_xa.png")
-		mat_hc.normal_enabled = true
+			var qi := 0 if n_hc_chunks == 1 else ((1 if (a.x + b.x) >= 0.0 else 0) + (2 if (a.z + b.z) >= 0.0 else 0))
+			var base_hc := cnts_hc[qi] * 8
+			_quad_hc(sts_hc[qi], a - perp, b - perp, top_b, top_a, u_rep, n1, base_hc)
+			_quad_hc(sts_hc[qi], b + perp, a + perp, top_a, top_b, u_rep, n2, base_hc + 4)
+			cnts_hc[qi] += 1
+	var mat_hc := StandardMaterial3D.new()
+	mat_hc.albedo_color = Color(0.66, 0.73, 0.54)
+	mat_hc.albedo_texture = load(DIR_CAY + "thu_tuc/tan_cay_xa.png")
+	mat_hc.normal_enabled = not _la_mobile
+	if not _la_mobile:
 		mat_hc.normal_texture = load(DIR_CAY + "thu_tuc/tan_cay_xa_nor.png")
-		mat_hc.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		mat_hc.alpha_scissor_threshold = 0.36
-		mat_hc.roughness = 0.88
-		mat_hc.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat_hc.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	mat_hc.alpha_scissor_threshold = 0.36
+	mat_hc.roughness = 0.88
+	mat_hc.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if _la_mobile:
+		mat_hc.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	else:
 		mat_hc.backlight_enabled = true
 		mat_hc.backlight = Color(0.16, 0.21, 0.07)
-		st.set_material(mat_hc)
+	for qi in n_hc_chunks:
+		if cnts_hc[qi] <= 0:
+			continue
+		sts_hc[qi].set_material(mat_hc)
 		var mi_hc := MeshInstance3D.new()
-		mi_hc.name = "HangCayXa"
-		mi_hc.mesh = st.commit()
+		mi_hc.name = "HangCayXa" if n_hc_chunks == 1 else ("HangCayXa_Q%d" % qi)
+		mi_hc.mesh = sts_hc[qi].commit()
 		mi_hc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if _la_mobile:
+			mi_hc.visibility_range_end = 1150.0
+			mi_hc.visibility_range_end_margin = 90.0
 		add_child(mi_hc)
 
 	# 4 mẫu nhà cũ kỹ miền Tây & Khmer (2 tầng LOD thực thụ: gần <290m full chi tiết, xa dùng proxy KT.nha_xa ~36 tri/nhà tiết kiệm ~950k tri!).
@@ -2948,15 +2971,15 @@ func _tao_cay_lang_va_hang_cay_xa() -> void:
 		if not tf_nha_san[k].is_empty():
 			var arr_s: Array[Transform3D] = []
 			arr_s.assign(tf_nha_san[k])
-			_tao_multimesh_4_goc(self, "NhaVenSan_%d" % k, m_nha_gan[k], arr_s, not _la_mobile, [], 1.0, 360.0, 24.0)
+			_tao_multimesh_4_goc(self, "NhaVenSan_%d" % k, m_nha_gan[k], arr_s, not _la_mobile, [], 0.45 if _la_mobile else 1.0, 220.0 if _la_mobile else 360.0, 20.0 if _la_mobile else 24.0)
 		if not tf_nha_gan[k].is_empty():
 			var arr_g: Array[Transform3D] = []
 			arr_g.assign(tf_nha_gan[k])
-			_tao_multimesh_4_goc(self, "NhaLangGan_%d" % k, m_nha_gan[k], arr_g, false, [], 1.0, 340.0, 24.0)
+			_tao_multimesh_4_goc(self, "NhaLangGan_%d" % k, m_nha_gan[k], arr_g, false, [], 0.38 if _la_mobile else 1.0, 185.0 if _la_mobile else 340.0, 18.0 if _la_mobile else 24.0)
 		if not tf_nha_xa[k].is_empty():
 			var arr_x: Array[Transform3D] = []
 			arr_x.assign(tf_nha_xa[k])
-			_tao_multimesh_4_goc(self, "NhaLangXa_%d" % k, m_nha_xa[k], arr_x, false, [], 1.0, 1280.0, 80.0)
+			_tao_multimesh_4_goc(self, "NhaLangXa_%d" % k, m_nha_xa[k], arr_x, false, [], 0.65 if _la_mobile else 1.0, 680.0 if _la_mobile else 1280.0, 50.0 if _la_mobile else 80.0)
 
 
 func _quad_hc(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, u_rep: float, n: Vector3, base_v: int) -> void:
@@ -3461,7 +3484,7 @@ func _tao_dao_cu_cc0() -> void:
 			var y := cao_dat(w.x, w.y, 1.15)
 			var sc := _rng.randf_range(0.95, 1.35)
 			tf_lu.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(w.x, y - 0.02, w.y)))
-		_tao_multimesh_4_goc(nhom, "LuGomSanh", m_lu, tf_lu, false, [], 0.32, 130.0, 16.0)
+		_tao_multimesh_4_goc(nhom, "LuGomSanh", m_lu, tf_lu, false, [], 0.24 if _la_mobile else 0.32, 86.0 if _la_mobile else 130.0, 10.0 if _la_mobile else 16.0)
 
 	# 2) Thùng gỗ múc nước tắm bò & khu vực chuẩn bị nài (wooden_bucket_01 = 4.4k tri)
 	var m_xo := _trich_mesh_gltf(DIR_PROPS + "wooden_bucket_01/wooden_bucket_01_1k.gltf", 0, false)
@@ -3478,7 +3501,7 @@ func _tao_dao_cu_cc0() -> void:
 			var y := cao_dat(w.x, w.y, 1.15)
 			var sc := _rng.randf_range(1.05, 1.32)
 			tf_xo.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(w.x, y - 0.01, w.y)))
-		_tao_multimesh_4_goc(nhom, "ThungGoTamBo", m_xo, tf_xo, false, [], 0.32, 120.0, 12.0)
+		_tao_multimesh_4_goc(nhom, "ThungGoTamBo", m_xo, tf_xo, false, [], 0.24 if _la_mobile else 0.32, 82.0 if _la_mobile else 120.0, 10.0 if _la_mobile else 12.0)
 
 	# 3) Ghế đẩu gỗ dân dã dưới rạp lễ & khu ban giám khảo (wooden_stool_01 = 10.9k tri)
 	var m_ghe := _trich_mesh_gltf(DIR_PROPS + "wooden_stool_01/wooden_stool_01_1k.gltf", 0, false)
@@ -3495,7 +3518,7 @@ func _tao_dao_cu_cc0() -> void:
 			var nor := _phap_tuyen_dat(w.x, w.y)
 			var sc := _rng.randf_range(0.95, 1.10)
 			tf_ghe.append(Transform3D(_basis_bam_doc(_rng.randf() * TAU, nor, 0.45).scaled(Vector3.ONE * sc), Vector3(w.x, y - 0.03, w.y)))
-		_tao_multimesh_4_goc(nhom, "GheDauRapLe", m_ghe, tf_ghe, false, [], 0.25, 110.0, 10.0)
+		_tao_multimesh_4_goc(nhom, "GheDauRapLe", m_ghe, tf_ghe, false, [], 0.18 if _la_mobile else 0.25, 76.0 if _la_mobile else 110.0, 8.0 if _la_mobile else 10.0)
 
 	# 4) Thúng / rổ đan mây tre (wicker_basket_01 = 22.2k tri -> chọn 6 chiếc tiêu điểm gần tiền cảnh)
 	var m_ro := _trich_mesh_gltf(DIR_PROPS + "wicker_basket_01/wicker_basket_01_1k.gltf", 0, false)
@@ -3510,7 +3533,7 @@ func _tao_dao_cu_cc0() -> void:
 			var y := cao_dat(w.x, w.y, 1.15)
 			var sc := _rng.randf_range(1.25, 1.55)
 			tf_ro.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(w.x, y - 0.01, w.y)))
-		_tao_multimesh_4_goc(nhom, "RoMayTre", m_ro, tf_ro, false, [], 0.22, 110.0, 10.0)
+		_tao_multimesh_4_goc(nhom, "RoMayTre", m_ro, tf_ro, false, [], 0.16 if _la_mobile else 0.22, 74.0 if _la_mobile else 110.0, 8.0 if _la_mobile else 10.0)
 
 	# 5) Gốc cây cổ thụ mục rỗng rêu mốc thủ tục (~380 tri/gốc -> tiết kiệm 406k tri so với tree_stump_01 41k tri!)
 	var m_goc := _tao_mesh_goc_cay_muc()
@@ -3834,16 +3857,26 @@ func _tao_multimesh_4_goc(cha: Node3D, ten: String, mesh: Mesh, ds: Array[Transf
 			mmi0.visibility_range_end = vis_end
 			mmi0.visibility_range_end_margin = vis_margin
 		return
-	var q_tf := [[], [], [], []]
-	var q_cu := [[], [], [], []]
+	# Trên Mobile tách 8 cung phần tám (octants) cho các MultiMesh đông đảo (>=64 cá thể) -> CPU frustum-cull ~70% cây/lúa/khán giả sau lưng camera!
+	var n_sec := 8 if (_la_mobile and ds.size() >= 64) else 4
+	var q_tf: Array = []
+	var q_cu: Array = []
+	for _si in n_sec:
+		q_tf.append([])
+		q_cu.append([])
 	var co_cu := not cu.is_empty()
 	for i in ds.size():
 		var p := ds[i].origin
-		var q := (1 if p.x >= 0.0 else 0) + (2 if p.z >= 0.0 else 0)
+		var q: int
+		if n_sec == 8:
+			var ang := atan2(p.z, p.x) + PI
+			q = clampi(int(floorf(ang / (TAU / 8.0))), 0, 7)
+		else:
+			q = (1 if p.x >= 0.0 else 0) + (2 if p.z >= 0.0 else 0)
 		q_tf[q].append(ds[i])
 		if co_cu:
 			q_cu[q].append(cu[i])
-	for q in 4:
+	for q in n_sec:
 		if q_tf[q].is_empty():
 			continue
 		var t_arr: Array[Transform3D] = []

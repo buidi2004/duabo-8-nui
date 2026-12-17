@@ -102,11 +102,11 @@ void sky() {
 			}
 		}
 
-		// Quầng nắng Mie dịu + đĩa mặt trời
+		// Quầng nắng Mie ấm rực (bù trọn hào quang nắng chiều ngay trong Sky pass -> không cần Kawase Glow phá Subpass Tonemap!)
 		if (d.y > -0.02) {
 			mediump float ct_p8 = ct_p4 * ct_p4;
-			mediump float quang = (ct_p8 * ct_p2) * 0.09 + ((ct_pos > 0.85) ? (ct_p8 * ct_p8 * ct_p8 * 0.46) : 0.0);
-			col += LIGHT0_COLOR * quang * (1.0 - che_mt * 0.78) * smoothstep(-0.02, 0.06, d.y);
+			mediump float quang = (ct_p8 * ct_p2) * 0.14 + ((ct_pos > 0.82) ? (ct_p8 * ct_p8 * ct_p8 * 0.72) : 0.0);
+			col += LIGHT0_COLOR * quang * (1.0 - che_mt * 0.76) * smoothstep(-0.02, 0.06, d.y);
 		}
 		if (d.y < 0.0) {
 			col = mix(col, ground_color * (0.62 + 0.38 * sun_fade), smoothstep(0.0, -0.22, d.y));

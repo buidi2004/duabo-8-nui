@@ -326,6 +326,11 @@ func dat_vat_lieu_xa_mobile(xa: bool) -> void:
 	mi.set_surface_override_material(0, lay_mat_bo_xa_mobile() if xa else null)
 
 
+func dat_spring_xa_mobile(tat: bool) -> void:
+	if _spring_bo != null and _spring_bo.active == tat:
+		_spring_bo.active = not tat
+
+
 static func _tao_vat_lieu_bo() -> Array:
 	var mob := _la_mobile_bo()
 	var sh_long := "res://thu_tuc/shaders/nhan_vat_bo_long_mobile.gdshader" if mob else "res://thu_tuc/shaders/nhan_vat_bo_long.gdshader"

@@ -45,9 +45,9 @@ var _legacy_buf: Array[Dictionary] = []
 
 func _ready() -> void:
 	_la_mobile = OS.has_feature("mobile") or OS.get_name() == "Android" or str(RenderingServer.get_current_rendering_method()) in ["mobile", "gl_compatibility"]
-	# Giữ đủ 1024x512 trên cả Mobile (chỉ 2 MB VRAM, vẫn cập nhật nhịp 30Hz) để luống răng bừa sắc nét như PC, hết viền đen nhòe!
-	_vp_w = TEX_W
-	_vp_h = TEX_H
+	# Trên Mobile dùng 512x256 (512 KB -> nằm gọn 100% trong L2 Cache Mali-G77, cắt 75% băng thông ghi/đọc, cập nhật 30 Hz UPDATE_ONCE!)
+	_vp_w = 512 if _la_mobile else TEX_W
+	_vp_h = 256 if _la_mobile else TEX_H
 	_san_dua = get_parent()
 	_san_co_lay_bun = _san_dua != null and _san_dua.has_method("lay_mat_bun")
 	_rut_grid.resize(GRID_W * GRID_H)

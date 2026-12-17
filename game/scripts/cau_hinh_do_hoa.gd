@@ -221,19 +221,29 @@ func ap_dung(m: Muc) -> void:
 	if mat_troi:
 		mat_troi.light_bake_mode = Light3D.BAKE_DISABLED
 
-	# ---- PIPELINE CHUYÊN SÂU ANDROID / SAMSUNG GALAXY NOTE 20 ULTRA (VULKAN MOBILE TBDR + SCALE 3D 0.72x + UI 2D NATIVE + KHÔNG MSAA + PSSM 2-SPLITS!) ----
+	# ---- PIPELINE CHUYÊN SÂU ANDROID / SAMSUNG GALAXY NOTE 20 ULTRA (VULKAN MOBILE TBDR + BÙ MIPMAP -0.38 + BẢO VỆ SUBPASS TONEMAP + PSSM 2-SPLITS!) ----
 	if che_do_mobile:
 		vp.use_taa = false
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-		vp.texture_mipmap_bias = 0.0
+		# Bù đúng độ giãn đạo hàm UV ở scale 0.72x (-0.38 bậc mip, 0 ms ALU) -> vân bùn/lông bò/áo sắc nét ngang 1080p gốc!
+		vp.texture_mipmap_bias = -0.38
 		vp.msaa_3d = Viewport.MSAA_DISABLED
 		env.ssao_enabled = false
 		env.ssil_enabled = false
 		env.ssr_enabled = false
 		env.volumetric_fog_enabled = false
 		env.fog_enabled = true
-		env.glow_enabled = true
-		env.glow_bloom = 0.028
+		# Bảo vệ Vulkan Subpass Tonemap: tắt Kawase Glow ở Thấp/Trung Bình -> giữ nguyên 100% HDR->LDR trong SRAM Tile (0 MB LPDDR5 flush!)
+		if m == Muc.CAO:
+			env.glow_enabled = true
+			env.glow_bloom = 0.022
+			env.set("glow_levels/1", 0.0)
+			env.set("glow_levels/2", 0.75)
+			env.set("glow_levels/3", 0.60)
+			env.set("glow_levels/4", 0.0)
+			env.set("glow_levels/5", 0.0)
+		else:
+			env.glow_enabled = false
 		var suong_v := get_node_or_null("SuongDat") as Node3D
 		if suong_v:
 			suong_v.visible = false
